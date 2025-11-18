@@ -70,11 +70,15 @@ export function isAuthenticated() {
 }
 
 export async function postChat(payload) {
-  const r = await fetch(`${API_BASE}/chat`, {
+  const r = await fetch(`${API_BASE}/langgraph/run`, {
     method: "POST",
     headers: getAuthHeaders(),
     body: JSON.stringify(payload)
   });
+  if (!r.ok) {
+    const error = await r.json();
+    throw new Error(error.detail || "Chat request failed");
+  }
   return r.json();
 }
 

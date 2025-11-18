@@ -2,7 +2,8 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.routers import chat, consent, admin, executor, transaction, auth
+from app.routers import chat, consent, admin, executor, transaction, auth, langgraph_run
+
 from app.db import create_db_and_tables
 import logging
 import sys
@@ -45,6 +46,7 @@ app.include_router(consent.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 app.include_router(executor.router, prefix="/api")
 app.include_router(transaction.router, prefix="/api")
+app.include_router(langgraph_run.router, prefix="/api")
 
 @app.on_event("startup")
 def on_startup():
