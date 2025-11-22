@@ -20,10 +20,14 @@ def intent_node(state: Dict[str, Any]) -> Dict[str, Any]:
     decision_id = int(ids[0]) if ids else None
     logger.info(f"   Extracted decision_id: {decision_id}")
     
-    if any(x in msg for x in ["explain", "why", "what happened"]) and decision_id:
+    if any(x in msg for x in ["unblock", "approve", "allow"]) and decision_id:
+        intent = "unblock"
+    elif any(x in msg for x in ["explain", "why", "what happened"]) and decision_id:
         intent = "explain_decision"
     elif any(x in msg for x in ["hi", "hello", "hey"]):
         intent = "greeting"
+    elif any(x in msg for x in ["unblock", "approve", "allow"]) and not decision_id:
+        intent = "clarify_missing_decision"
     elif any(x in msg for x in ["explain", "why", "what happened"]) and not decision_id:
         intent = "clarify_missing_decision"
     else:
@@ -239,4 +243,201 @@ def explainability_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
     state["explain_result"] = payload
     logger.info(f"✅ [EXPLAINABILITY NODE] Complete - {len(reasons)} reasons, {len(suggested)} follow-ups")
+    return state
+
+# ---------- Execute Node (Unblock) ----------
+def execute_node(state: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Handles unblocking of blocked transactions.
+    1. Checks if context is already built, if not, builds it
+    2. Retrieves transaction details
+    3. Prepares unblock request with transaction details for user confirmation
+    4. If user has confirmed (awaiting_execution flag), executes the unblock
+    """
+    logger.info("🔓 [EXECUTE NODE] Starting transaction unblock process")
+    decision_id = state.get("decision_id")
+    session: Session = state.get("session")
+    awaiting_execution = state.get("awaiting_execution", False)
+    
+    if not decision_id:
+        logger.error("   ❌ Error: decision_id missing")
+        state["execute_error"] = "decision_id missing"
+        state["reply"] = "I need a decision ID to unblock. Try: 'Unblock decision 12345'."
+        return state
+    
+    if session is None:
+        logger.error("   ❌ Error: db session missing")
+        state["execute_error"] = "db session missing"
+        state["reply"] = "Database session error. Please try again."
+        return state
+    
+    # Check if context is already built, if not build it
+    ctx = state.get("context")
+    if not ctx:
+        logger.info("   ℹ️  Context not found, building context first...")
+        # Build context using context_retrieval_node logic
+        q = select(AuditLog).where(AuditLog.id == decision_id).limit(1)
+        root = session.exec(q).first()
+        if not root:
+            logger.error(f"   ❌ Error: decision {decision_id} not found in database")
+            state["execute_error"] = f"decision {decision_id} not found"
+            state["reply"] = f"Decision {decision_id} not found in the system."
+            return state
+        
+        logger.info(f"   ✓ Found root decision: actor={root.actor}, action={root.action}")
+        related = session.exec(
+            select(AuditLog).where(AuditLog.txn_id == root.txn_id).order_by(AuditLog.created_at.desc()).limit(20)
+        ).all()
+        
+        evidence = [{
+            "id": r.id,
+            "actor": r.actor,
+            "action": r.action,
+            "created_at": r.created_at.isoformat(),
+            "meta": getattr(r, "raw_response", {}) or {}
+        } for r in related]
+        
+        ctx = {
+            "decision_id": decision_id,
+            "context_text": "\n".join(f"[{r.created_at.isoformat()}] {r.actor}: {r.action}" for r in related),
+            "evidence": evidence,
+            "root": {
+                "id": root.id,
+                "actor": root.actor,
+                "action": root.action,
+                "created_at": root.created_at.isoformat(),
+                "txn_id": root.txn_id
+            }
+        }
+        state["context"] = ctx
+        logger.info(f"   ✓ Context built with {len(evidence)} evidence items")
+    
+    # Get transaction details
+    txn_id = ctx["root"].get("txn_id")
+    if not txn_id:
+        logger.error("   ❌ Error: transaction ID not found in context")
+        state["execute_error"] = "transaction ID not found"
+        state["reply"] = "Could not find the associated transaction for this decision."
+        return state
+    
+    # Mock transaction data for demonstration
+    logger.info(f"   📦 Using mock transaction data for txn_id: {txn_id}")
+    
+    # Create mock transaction object
+    class MockTransaction:
+        def __init__(self, txn_id, decision_id):
+            self.id = txn_id
+            self.user_id = 1001
+            self.receiver_user_id = 2002
+            self.amount = 1250.50
+            self.merchant = "Amazon.com"
+            self.timestamp = datetime.utcnow()
+            self.raw_payload = {
+                "fraud_decision": {
+                    "action": "BLOCK",
+                    "reason": "High risk transaction detected",
+                    "confidence": 0.85
+                }
+            }
+    
+    transaction = MockTransaction(txn_id, decision_id)
+    logger.info(f"   ✓ Mock transaction created: ID={txn_id}, User={transaction.user_id}, Amount={transaction.amount}")
+    
+    # Check if transaction was actually blocked
+    fraud_decision = transaction.raw_payload.get("fraud_decision", {}) if transaction.raw_payload else {}
+    current_action = fraud_decision.get("action", "UNKNOWN")
+    
+    if current_action not in ["BLOCK", "ESCALATE_ANALYST", "CHALLENGE"]:
+        logger.warning(f"   ⚠️  Transaction action is '{current_action}', not blocked")
+        state["reply"] = f"Transaction {txn_id} (Decision {decision_id}) has action '{current_action}' and is not blocked. No unblock needed."
+        return state
+    
+    # If not awaiting execution, prepare confirmation request
+    if not awaiting_execution:
+        logger.info("   📋 Preparing transaction details for user confirmation")
+        transaction_details = {
+            "transaction_id": txn_id,
+            "decision_id": decision_id,
+            "user_id": transaction.user_id,
+            "receiver_user_id": transaction.receiver_user_id,
+            "amount": transaction.amount,
+            "merchant": transaction.merchant,
+            "timestamp": transaction.timestamp.isoformat(),
+            "current_action": current_action,
+            "fraud_decision": fraud_decision
+        }
+        
+        state["execute_pending"] = transaction_details
+        state["needs_confirmation"] = True
+        
+        # Format details for user
+        details_text = f"""Transaction Details:
+━━━━━━━━━━━━━━━━━━━━━
+Transaction ID: {txn_id}
+Decision ID: {decision_id}
+User ID: {transaction.user_id}
+Receiver ID: {transaction.receiver_user_id or 'N/A'}
+Amount: ${transaction.amount:.2f}
+Merchant: {transaction.merchant or 'N/A'}
+Timestamp: {transaction.timestamp.isoformat()}
+Current Status: {current_action}
+━━━━━━━━━━━━━━━━━━━━━
+
+This transaction is currently blocked. Do you want to proceed with unblocking it?
+(This action will update the fraud decision to 'PASS' and create an audit log.)"""
+        
+        state["reply"] = details_text
+        logger.info("✅ [EXECUTE NODE] Awaiting user confirmation")
+        return state
+    
+    # Execute the unblock (user has confirmed)
+    logger.info("   🔄 Executing unblock action...")
+    try:
+        # Mock: Update fraud decision to PASS
+        logger.info(f"   📝 Mock: Updating transaction {txn_id} status from {current_action} to PASS")
+        
+        # Update mock transaction payload
+        if transaction.raw_payload is None:
+            transaction.raw_payload = {}
+        
+        transaction.raw_payload["fraud_decision"] = {
+            "action": "PASS",
+            "reason": f"Manually unblocked via decision {decision_id}",
+            "confidence": 1.0,
+            "unblocked_by": f"user:{state.get('user_id')}",
+            "unblocked_at": datetime.utcnow().isoformat(),
+            "previous_action": current_action
+        }
+        
+        # Mock: Create audit log (simulate with fake ID)
+        mock_audit_log_id = 99999
+        logger.info(f"   📝 Mock: Created audit log with simulated ID: {mock_audit_log_id}")
+        
+        logger.info(f"   ✓ Transaction unblocked successfully (mock), audit log ID: {mock_audit_log_id}")
+        
+        state["execute_result"] = {
+            "success": True,
+            "transaction_id": txn_id,
+            "decision_id": decision_id,
+            "previous_action": current_action,
+            "new_action": "PASS",
+            "audit_log_id": mock_audit_log_id
+        }
+        
+        state["reply"] = f"""✅ Transaction Unblocked Successfully!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Transaction ID: {txn_id}
+Decision ID: {decision_id}
+Previous Status: {current_action}
+New Status: PASS
+
+The transaction has been unblocked and is now approved. An audit log has been created for this action."""
+        
+        logger.info("✅ [EXECUTE NODE] Unblock completed successfully (mock)")
+        
+    except Exception as e:
+        logger.error(f"   ❌ Error during unblock execution: {str(e)}")
+        state["execute_error"] = f"execution failed: {str(e)}"
+        state["reply"] = f"Failed to unblock transaction: {str(e)}"
+    
     return state

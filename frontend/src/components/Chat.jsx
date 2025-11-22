@@ -18,11 +18,11 @@ export default function Chat() {
     scrollToBottom();
   }, [history]);
 
-  async function send() {
-    if (!msg.trim() || isLoading) return;
+  async function send(awaitingExecution = false, messageOverride = null) {
+    if ((!msg.trim() && !awaitingExecution && !messageOverride) || isLoading) return;
 
-    const userMessage = msg.trim();
-    setMsg("");
+    const userMessage = messageOverride || (awaitingExecution ? "confirmed" : msg.trim());
+    if (!awaitingExecution && !messageOverride) setMsg("");
     setIsLoading(true);
 
     // Add user message immediately
@@ -33,6 +33,7 @@ export default function Chat() {
         user_id: Number(userId),
         decision_id: txnId ? Number(txnId) : null,
         message: userMessage,
+        awaiting_execution: awaitingExecution,
       };
       const res = await postChat(payload);
 
@@ -47,6 +48,9 @@ export default function Chat() {
           confidence: res.confidence,
           reasons: res.reasons,
           suggested_followups: res.suggested_followups,
+          execute_result: res.execute_result,
+          execute_pending: res.execute_pending,
+          needs_confirmation: res.needs_confirmation,
           timestamp: new Date(),
         },
       ]);
@@ -63,6 +67,27 @@ export default function Chat() {
     } finally {
       setIsLoading(false);
     }
+  }
+
+  function handleConfirm() {
+    send(true, "Yes, confirm unblock");
+  }
+
+  function handleCancel() {
+    setHistory((h) => [
+      ...h,
+      {
+        type: "user",
+        content: "No, cancel",
+        timestamp: new Date(),
+      },
+      {
+        type: "bot",
+        content: "❌ Unblock operation cancelled.",
+        intent: "cancelled",
+        timestamp: new Date(),
+      },
+    ]);
   }
 
   function handleKeyPress(e) {
@@ -158,6 +183,81 @@ export default function Chat() {
                     </div>
                   )}
 
+                  {/* Show execute result (unblock success) */}
+                  {item.execute_result && item.execute_result.success && (
+                    <div className="execute-success">
+                      <div className="success-icon">✅</div>
+                      <div className="success-details">
+                        <div className="success-title">Transaction Unblocked Successfully!</div>
+                        <div className="success-info">
+                          <span>Transaction ID: <strong>{item.execute_result.transaction_id}</strong></span>
+                          <span>Previous Status: <strong className="status-blocked">{item.execute_result.previous_action}</strong></span>
+                          <span>New Status: <strong className="status-passed">{item.execute_result.new_action}</strong></span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Show transaction details for confirmation */}
+                  {item.execute_pending && item.needs_confirmation && (
+                    <div className="transaction-details-card">
+                      <div className="card-header">
+                        <span className="card-icon">📋</span>
+                        <span className="card-title">Transaction Details</span>
+                      </div>
+                      <div className="details-grid">
+                        <div className="detail-item">
+                          <span className="detail-label">Transaction ID:</span>
+                          <span className="detail-value">{item.execute_pending.transaction_id}</span>
+                        </div>
+                        <div className="detail-item">
+                          <span className="detail-label">Decision ID:</span>
+                          <span className="detail-value">{item.execute_pending.decision_id}</span>
+                        </div>
+                        <div className="detail-item">
+                          <span className="detail-label">User ID:</span>
+                          <span className="detail-value">{item.execute_pending.user_id}</span>
+                        </div>
+                        <div className="detail-item">
+                          <span className="detail-label">Receiver ID:</span>
+                          <span className="detail-value">{item.execute_pending.receiver_user_id || 'N/A'}</span>
+                        </div>
+                        <div className="detail-item">
+                          <span className="detail-label">Amount:</span>
+                          <span className="detail-value amount">${item.execute_pending.amount.toFixed(2)}</span>
+                        </div>
+                        <div className="detail-item">
+                          <span className="detail-label">Merchant:</span>
+                          <span className="detail-value">{item.execute_pending.merchant || 'N/A'}</span>
+                        </div>
+                        <div className="detail-item">
+                          <span className="detail-label">Current Status:</span>
+                          <span className="detail-value status-badge">{item.execute_pending.current_action}</span>
+                        </div>
+                        <div className="detail-item">
+                          <span className="detail-label">Timestamp:</span>
+                          <span className="detail-value">{new Date(item.execute_pending.timestamp).toLocaleString()}</span>
+                        </div>
+                      </div>
+                      <div className="confirmation-buttons">
+                        <button 
+                          className="cancel-btn" 
+                          onClick={handleCancel}
+                          disabled={isLoading}
+                        >
+                          ✕ Cancel
+                        </button>
+                        <button 
+                          className="confirm-btn" 
+                          onClick={handleConfirm}
+                          disabled={isLoading}
+                        >
+                          ✓ Confirm Unblock
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="message-time">
                     {item.timestamp?.toLocaleTimeString([], {
                       hour: "2-digit",
@@ -198,7 +298,7 @@ export default function Chat() {
         />
         <button
           className="send-button"
-          onClick={send}
+          onClick={() => send(false)}
           disabled={!msg.trim() || isLoading}
         >
           {isLoading ? "..." : "Send"}
