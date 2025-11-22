@@ -12,23 +12,13 @@ if not GEMINI_API_KEY:
 
 genai.configure(api_key=GEMINI_API_KEY)
 
-def generate_structured_json(prompt: str, schema_hint: str = None, max_output_tokens: int = 800) -> Dict[str, Any]:
+def generate_structured_json(prompt: str, schema_hint: str = None, max_output_tokens: int = 800, history: list = None) -> Dict[str, Any]:
     """
     Calls Gemini and requests a JSON-serializable response.
     We add a schema_hint to encourage JSON output.
+    If history is provided, uses chat mode with conversation context.
     Returns parsed JSON (or raises ValueError on parse errors).
     """
-    # Encourage JSON-only response with clear framing
-    full_prompt = (
-        "You are a helpful AI assistant analyzing transaction data for a financial fraud detection system. "
-        "Your task is to provide analytical insights in JSON format.\n\n"
-    )
-    
-    if schema_hint:
-        full_prompt += f"Return ONLY valid JSON matching this schema: {schema_hint}\n\n"
-    
-    full_prompt += prompt + "\n\nReturn your response as valid JSON only, no other text."
-
     # Use the modern Gemini API with relaxed safety settings
     from google.generativeai.types import HarmCategory, HarmBlockThreshold
     
@@ -51,7 +41,40 @@ def generate_structured_json(prompt: str, schema_hint: str = None, max_output_to
         safety_settings=safety_settings
     )
     
-    response = model.generate_content(full_prompt)
+    # Build system instruction
+    system_instruction = (
+        "You are a helpful AI assistant analyzing transaction data for a financial fraud detection system. "
+        "Your task is to provide analytical insights in JSON format."
+    )
+    
+    if schema_hint:
+        system_instruction += f" Return ONLY valid JSON matching this schema: {schema_hint}"
+    
+    system_instruction += " Return your response as valid JSON only, no other text."
+    
+    # If history is provided, use chat mode
+    if history and len(history) > 0:
+        chat = model.start_chat(history=[])
+        
+        # Add conversation history
+        for msg in history:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            
+            # Map roles: "assistant" -> "model", "user" -> "user"
+            if role == "assistant":
+                chat.history.append({"role": "model", "parts": [content]})
+            elif role == "user":
+                chat.history.append({"role": "user", "parts": [content]})
+            # Skip "system" role as Gemini handles it differently
+        
+        # Send current prompt with system instruction prepended
+        full_prompt = f"{system_instruction}\n\n{prompt}"
+        response = chat.send_message(full_prompt)
+    else:
+        # No history, use simple generate_content
+        full_prompt = f"{system_instruction}\n\n{prompt}"
+        response = model.generate_content(full_prompt)
 
     # Extract raw text with better error handling
     text = ""

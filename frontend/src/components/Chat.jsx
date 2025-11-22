@@ -18,7 +18,7 @@ export default function Chat() {
     scrollToBottom();
   }, [history]);
 
-  async function send(awaitingExecution = false, messageOverride = null) {
+  async function send(awaitingExecution = false, messageOverride = null, decisionIdOverride = null) {
     if ((!msg.trim() && !awaitingExecution && !messageOverride) || isLoading) return;
 
     const userMessage = messageOverride || (awaitingExecution ? "confirmed" : msg.trim());
@@ -29,11 +29,19 @@ export default function Chat() {
     setHistory((h) => [...h, { type: "user", content: userMessage, timestamp: new Date() }]);
 
     try {
+      // Convert history to API format (role + content)
+      const conversationHistory = history.map(item => ({
+        role: item.type === "user" ? "user" : "assistant",
+        content: item.content,
+        timestamp: item.timestamp
+      }));
+
       const payload = {
         user_id: Number(userId),
-        decision_id: txnId ? Number(txnId) : null,
+        decision_id: decisionIdOverride || (txnId ? Number(txnId) : null),
         message: userMessage,
         awaiting_execution: awaitingExecution,
+        history: conversationHistory,
       };
       const res = await postChat(payload);
 
@@ -70,7 +78,14 @@ export default function Chat() {
   }
 
   function handleConfirm() {
-    send(true, "Yes, confirm unblock");
+    // Extract decision_id from the last bot message with execute_pending
+    const lastBotMessage = [...history].reverse().find(
+      (msg) => msg.type === "bot" && msg.execute_pending
+    );
+    const decisionId = lastBotMessage?.execute_pending?.decision_id;
+    
+    // Pass decision_id directly to send function
+    send(true, "Yes, confirm unblock", decisionId);
   }
 
   function handleCancel() {

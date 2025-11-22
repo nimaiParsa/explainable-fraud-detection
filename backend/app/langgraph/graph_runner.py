@@ -1,6 +1,6 @@
 # backend/app/langgraph/graph_runner.py
 from langgraph.graph import StateGraph, END
-from typing import Dict, Any, Optional, TypedDict
+from typing import Dict, Any, Optional, TypedDict, List
 from sqlmodel import Session
 import logging
 from app.langgraph.graph_nodes import (
@@ -8,8 +8,6 @@ from app.langgraph.graph_nodes import (
     greeting_node,
     ask_for_id_node,
     unknown_node,
-    context_retrieval_node,
-    memory_loader_node,
     explainability_node,
     execute_node
 )
@@ -25,16 +23,15 @@ class GraphState(TypedDict, total=False):
     intent: Optional[str]
     reply: Optional[str]
     explain_result: Optional[Dict[str, Any]]
-    context: Optional[Dict[str, Any]]
+    contexts: Optional[Dict[int, Dict[str, Any]]]  # Maps decision_id -> context
     context_error: Optional[str]
-    memory: Optional[list]
-    memory_text: Optional[str]
     explain_error: Optional[str]
     execute_pending: Optional[Dict[str, Any]]
     execute_result: Optional[Dict[str, Any]]
     execute_error: Optional[str]
     needs_confirmation: Optional[bool]
     awaiting_execution: Optional[bool]
+    history: Optional[List[Dict[str, Any]]]
 
 # Condition functions (unchanged)
 def is_greeting(state: Dict[str, Any]) -> bool:
@@ -62,7 +59,7 @@ def route_intent(state: GraphState) -> str:
     elif intent == "clarify_missing_decision":
         next_node = "ask_for_id"
     elif intent == "explain_decision":
-        next_node = "context_retrieval"
+        next_node = "explain"
     elif intent == "unblock":
         next_node = "execute"
     else:
@@ -80,8 +77,6 @@ def build_graph():
     g.add_node("greeting", greeting_node)
     g.add_node("ask_for_id", ask_for_id_node)
     g.add_node("unknown", unknown_node)
-    g.add_node("context_retrieval", context_retrieval_node)
-    g.add_node("memory_loader", memory_loader_node)
     g.add_node("explain", explainability_node)
     g.add_node("execute", execute_node)
 
@@ -95,25 +90,17 @@ def build_graph():
         {
             "greeting": "greeting",
             "ask_for_id": "ask_for_id",
-            "context_retrieval": "context_retrieval",
+            "explain": "explain",
             "execute": "execute",
             "unknown": "unknown"
         }
     )
 
-    # Terminal nodes
+    # Terminal nodes - all nodes now end after execution
     g.add_edge("greeting", END)
     g.add_edge("ask_for_id", END)
     g.add_edge("unknown", END)
-
-    # When the path is explain_decision:
-    # context_retrieval -> memory_loader -> explain -> END
-    g.add_edge("context_retrieval", "memory_loader")
-    g.add_edge("memory_loader", "explain")
     g.add_edge("explain", END)
-    
-    # When the path is unblock:
-    # execute -> END (execute node handles context building if needed)
     g.add_edge("execute", END)
 
     logger.info("✅ [GRAPH] Workflow compiled successfully")
@@ -121,13 +108,14 @@ def build_graph():
 
 GRAPH = build_graph()
 
-def execute_langgraph(session: Session, user_id: int, message: str, decision_id: Optional[int] = None, awaiting_execution: Optional[bool] = None):
+def execute_langgraph(session: Session, user_id: int, message: str, decision_id: Optional[int] = None, awaiting_execution: Optional[bool] = None, history: Optional[List[Dict[str, Any]]] = None):
     logger.info("="*80)
     logger.info("🚀 [LANGGRAPH EXECUTION] Starting new conversation turn")
     logger.info(f"   User ID: {user_id}")
     logger.info(f"   Message: '{message}'")
     logger.info(f"   Decision ID: {decision_id}")
     logger.info(f"   Awaiting Execution: {awaiting_execution}")
+    logger.info(f"   History Length: {len(history) if history else 0}")
     logger.info("="*80)
     
     state: GraphState = {
@@ -138,6 +126,7 @@ def execute_langgraph(session: Session, user_id: int, message: str, decision_id:
         "intent": None,
         "reply": None,
         "explain_result": None,
+        "history": history or [],
         "awaiting_execution": awaiting_execution or False
     }
 
@@ -150,9 +139,7 @@ def execute_langgraph(session: Session, user_id: int, message: str, decision_id:
     if explain_res:
         logger.info("📤 [RESULT] Formatting explanation response")
         ex = explain_res
-        reply = f"{ex['explanation']}\n\nConfidence: {ex.get('confidence', 0):.2f}"
-        if ex.get("suggested_followups"):
-            reply += "\nSuggested follow-ups: " + ", ".join(ex["suggested_followups"])
+        reply = f"{ex['explanation']}"
         
         result = {
             "reply": reply,

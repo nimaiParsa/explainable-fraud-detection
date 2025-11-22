@@ -286,6 +286,11 @@
   color: #92400e;
 }
 
+.intent-type.unblock {
+  background: #fce7f3;
+  color: #9f1239;
+}
+
 .intent-type.clarify_missing_decision {
   background: #fce7f3;
   color: #9f1239;
