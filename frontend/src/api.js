@@ -166,3 +166,34 @@ export async function updateUserProfile(profileData) {
   }
   return r.json();
 }
+
+export async function listAuditLogs(params = {}) {
+  const { txn_id, actor, limit = 100 } = params;
+  const queryParams = new URLSearchParams();
+  if (txn_id) queryParams.append('txn_id', txn_id);
+  if (actor) queryParams.append('actor', actor);
+  if (limit) queryParams.append('limit', limit);
+  
+  const url = `${API_BASE}/admin/audit-logs${queryParams.toString() ? '?' + queryParams.toString() : ''}`;
+  const r = await fetch(url, {
+    headers: getAuthHeaders()
+  });
+  if (!r.ok) {
+    throw new Error("Failed to fetch audit logs");
+  }
+  return r.json();
+}
+
+export async function listMyTransactionAuditLogs(limit = 100) {
+  const queryParams = new URLSearchParams();
+  if (limit) queryParams.append('limit', limit);
+  
+  const url = `${API_BASE}/audit-logs/my-transactions${queryParams.toString() ? '?' + queryParams.toString() : ''}`;
+  const r = await fetch(url, {
+    headers: getAuthHeaders()
+  });
+  if (!r.ok) {
+    throw new Error("Failed to fetch my transaction audit logs");
+  }
+  return r.json();
+}

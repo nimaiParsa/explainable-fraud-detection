@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { createTransaction, listTransactions, getCurrentUser } from "../api";
+import Navigation from "./Navigation";
+import "./PageContainer.css";
 
-export default function TransactionManager() {
+export default function TransactionManager({ currentPage, onNavigate }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [accountId, setAccountId] = useState("");
   const [transactionAmount, setTransactionAmount] = useState("");
@@ -84,15 +86,20 @@ export default function TransactionManager() {
   };
 
   return (
-    <div style={{ maxWidth: 800, margin: "0 auto" }}>
-      <h2>Transaction Manager</h2>
+    <div className="page-container">
+      <Navigation currentPage={currentPage} onNavigate={onNavigate} />
+      <div className="page-content">
+        <div className="simple-page-content">
+          <h2>Transaction Manager</h2>
       
       {currentUser && (
         <div style={{ 
           marginBottom: 20, 
-          padding: 10, 
-        //   backgroundColor: "#e6f3ff", 
-          borderRadius: 4 
+          padding: 12, 
+          backgroundColor: "#f3f4f6", 
+          borderRadius: 6,
+          color: "#1f2937",
+          borderLeft: "4px solid #667eea"
         }}>
           Logged in as: <strong>{currentUser.username}</strong> ({currentUser.role})
         </div>
@@ -100,26 +107,28 @@ export default function TransactionManager() {
 
       {/* Create Transaction Form */}
       <div style={{ 
-        border: "1px solid #ddd", 
+        border: "1px solid #e5e7eb", 
         padding: 20, 
         marginBottom: 20, 
-        borderRadius: 8 
+        borderRadius: 8,
+        backgroundColor: "#f9fafb",
+        boxShadow: "0 1px 3px rgba(0,0,0,0.1)"
       }}>
-        <h3>Create New Transaction</h3>
+        <h3 style={{ color: "#1f2937", marginTop: 0 }}>Create New Transaction</h3>
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: 10 }}>
-            <label>
+            <label style={{ color: "#374151", fontWeight: 500 }}>
               Account ID:
               <input
                 type="number"
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
-                style={{ marginLeft: 10, padding: 5, width: 100 }}
+                style={{ marginLeft: 10, padding: 6, width: 100, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "white", color: "#1f2937" }}
                 required
                 disabled={currentUser?.role === "user"}
               />
               {currentUser?.role === "user" && (
-                <span style={{ marginLeft: 10, fontSize: 12, color: "#666" }}>
+                <span style={{ marginLeft: 10, fontSize: 12, color: "#6b7280" }}>
                   (You can only create transactions for yourself)
                 </span>
               )}
@@ -127,7 +136,7 @@ export default function TransactionManager() {
           </div>
 
           <div style={{ marginBottom: 10 }}>
-            <label>
+            <label style={{ color: "#374151", fontWeight: 500 }}>
               Amount:
               <input
                 type="number"
@@ -135,19 +144,19 @@ export default function TransactionManager() {
                 value={transactionAmount}
                 onChange={(e) => setTransactionAmount(e.target.value)}
                 placeholder="100.00"
-                style={{ marginLeft: 10, padding: 5, width: 150 }}
+                style={{ marginLeft: 10, padding: 6, width: 150, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "white", color: "#1f2937" }}
                 required
               />
             </label>
           </div>
 
           <div style={{ marginBottom: 10 }}>
-            <label>
+            <label style={{ color: "#374151", fontWeight: 500 }}>
               Transaction Type:
               <select
                 value={transactionType}
                 onChange={(e) => setTransactionType(e.target.value)}
-                style={{ marginLeft: 10, padding: 5, width: 150 }}
+                style={{ marginLeft: 10, padding: 6, width: 150, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "white", color: "#1f2937" }}
               >
                 <option value="debit">Debit</option>
                 <option value="credit">Credit</option>
@@ -156,12 +165,12 @@ export default function TransactionManager() {
           </div>
 
           <div style={{ marginBottom: 10 }}>
-            <label>
+            <label style={{ color: "#374151", fontWeight: 500 }}>
               Channel:
               <select
                 value={channel}
                 onChange={(e) => setChannel(e.target.value)}
-                style={{ marginLeft: 10, padding: 5, width: 150 }}
+                style={{ marginLeft: 10, padding: 6, width: 150, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "white", color: "#1f2937" }}
               >
                 <option value="ONLINE">ONLINE</option>
                 <option value="ATM">ATM</option>
@@ -171,59 +180,59 @@ export default function TransactionManager() {
           </div>
 
           <div style={{ marginBottom: 10 }}>
-            <label>
+            <label style={{ color: "#374151", fontWeight: 500 }}>
               Location:
               <input
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="City, Country"
-                style={{ marginLeft: 10, padding: 5, width: 250 }}
+                style={{ marginLeft: 10, padding: 6, width: 250, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "white", color: "#1f2937" }}
               />
             </label>
           </div>
 
           <div style={{ marginBottom: 10 }}>
-            <label>
+            <label style={{ color: "#374151", fontWeight: 500 }}>
               Device ID:
               <input
                 type="text"
                 value={deviceId}
                 onChange={(e) => setDeviceId(e.target.value)}
                 placeholder="Device identifier"
-                style={{ marginLeft: 10, padding: 5, width: 250 }}
+                style={{ marginLeft: 10, padding: 6, width: 250, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "white", color: "#1f2937" }}
               />
             </label>
           </div>
 
           <div style={{ marginBottom: 10 }}>
-            <label>
+            <label style={{ color: "#374151", fontWeight: 500 }}>
               IP Address:
               <input
                 type="text"
                 value={ipAddress}
                 onChange={(e) => setIpAddress(e.target.value)}
                 placeholder="192.168.1.1"
-                style={{ marginLeft: 10, padding: 5, width: 200 }}
+                style={{ marginLeft: 10, padding: 6, width: 200, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "white", color: "#1f2937" }}
               />
             </label>
           </div>
 
           <div style={{ marginBottom: 10 }}>
-            <label>
+            <label style={{ color: "#374151", fontWeight: 500 }}>
               Merchant ID:
               <input
                 type="number"
                 value={merchantId}
                 onChange={(e) => setMerchantId(e.target.value)}
                 placeholder="Merchant ID"
-                style={{ marginLeft: 10, padding: 5, width: 150 }}
+                style={{ marginLeft: 10, padding: 6, width: 150, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "white", color: "#1f2937" }}
               />
             </label>
           </div>
 
           <div style={{ marginBottom: 10 }}>
-            <label>
+            <label style={{ color: "#374151", fontWeight: 500 }}>
               Transaction Duration (seconds):
               <input
                 type="number"
@@ -231,7 +240,7 @@ export default function TransactionManager() {
                 value={transactionDuration}
                 onChange={(e) => setTransactionDuration(e.target.value)}
                 placeholder="30.5"
-                style={{ marginLeft: 10, padding: 5, width: 150 }}
+                style={{ marginLeft: 10, padding: 6, width: 150, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "white", color: "#1f2937" }}
               />
             </label>
           </div>
@@ -239,12 +248,14 @@ export default function TransactionManager() {
           <button 
             type="submit" 
             style={{ 
-              padding: "8px 16px", 
-              backgroundColor: "#007bff", 
+              padding: "10px 20px", 
+              background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)", 
               color: "white", 
               border: "none", 
-              borderRadius: 4,
-              cursor: "pointer"
+              borderRadius: 6,
+              cursor: "pointer",
+              fontWeight: 600,
+              fontSize: 14
             }}
           >
             Create Transaction
@@ -254,9 +265,12 @@ export default function TransactionManager() {
         {message && (
           <div style={{ 
             marginTop: 15, 
-            padding: 10, 
-            backgroundColor: message.includes("Error") ? "#7f2626ff" : "#0e6a0ec1",
-            borderRadius: 4 
+            padding: 12, 
+            backgroundColor: message.includes("Error") ? "#fee2e2" : "#d1fae5",
+            color: message.includes("Error") ? "#991b1b" : "#065f46",
+            borderRadius: 6,
+            borderLeft: `4px solid ${message.includes("Error") ? "#ef4444" : "#10b981"}`,
+            fontWeight: 500
           }}>
             {message}
           </div>
@@ -265,32 +279,35 @@ export default function TransactionManager() {
 
       {/* Transaction List */}
       <div style={{ 
-        border: "1px solid #ddd", 
+        border: "1px solid #e5e7eb", 
         padding: 20, 
-        borderRadius: 8 
+        borderRadius: 8,
+        backgroundColor: "#f9fafb",
+        boxShadow: "0 1px 3px rgba(0,0,0,0.1)"
       }}>
-        <h3>Transaction History</h3>
+        <h3 style={{ color: "#1f2937", marginTop: 0 }}>Transaction History</h3>
         
-        <div style={{ marginBottom: 15, display: "flex", gap: 10 }}>
-          <label>
+        <div style={{ marginBottom: 15, display: "flex", gap: 10, alignItems: "center" }}>
+          <label style={{ color: "#374151", fontWeight: 500 }}>
             Filter by Account ID:
             <input
               type="number"
               value={filterAccountId}
               onChange={(e) => setFilterAccountId(e.target.value)}
               placeholder="All accounts"
-              style={{ marginLeft: 10, padding: 5, width: 100 }}
+              style={{ marginLeft: 10, padding: 6, width: 100, borderRadius: 4, border: "1px solid #d1d5db", backgroundColor: "transparent" }}
             />
           </label>
           <button 
             onClick={handleFilter}
             style={{ 
-              padding: "5px 12px", 
-              backgroundColor: "#28a745", 
+              padding: "6px 14px", 
+              backgroundColor: "#10b981", 
               color: "white", 
               border: "none", 
-              borderRadius: 4,
-              cursor: "pointer"
+              borderRadius: 6,
+              cursor: "pointer",
+              fontWeight: 500
             }}
           >
             Apply Filter
@@ -301,12 +318,13 @@ export default function TransactionManager() {
               setTimeout(loadTransactions, 0);
             }}
             style={{ 
-              padding: "5px 12px", 
-              backgroundColor: "#6c757d", 
+              padding: "6px 14px", 
+              backgroundColor: "#6b7280", 
               color: "white", 
               border: "none", 
-              borderRadius: 4,
-              cursor: "pointer"
+              borderRadius: 6,
+              cursor: "pointer",
+              fontWeight: 500
             }}
           >
             Clear Filter
@@ -314,39 +332,39 @@ export default function TransactionManager() {
         </div>
 
         {transactions.length === 0 ? (
-          <p>No transactions found</p>
+          <p style={{ color: "#6b7280", textAlign: "center", padding: 20 }}>No transactions found</p>
         ) : (
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1200 }}>
               <thead>
-                <tr style={{ backgroundColor: "#5a5a5aff" }}>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>ID</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Account ID</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Amount</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Type</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Channel</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Location</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Device ID</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>IP</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Merchant ID</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Duration</th>
-                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Date</th>
+                <tr style={{ background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)" }}>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>ID</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Account ID</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Amount</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Type</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Channel</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Location</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Device ID</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>IP</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Merchant ID</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Duration</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Date</th>
                 </tr>
               </thead>
               <tbody>
-                {transactions.map((txn) => (
-                  <tr key={txn.id}>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.id}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.account_id}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>${txn.transaction_amount?.toFixed(2)}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.transaction_type || '-'}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.channel || '-'}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.location || '-'}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.device_id || '-'}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.ip_address || '-'}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.merchant_id || '-'}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.transaction_duration ? `${txn.transaction_duration}s` : '-'}</td>
-                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>
+                {transactions.map((txn, idx) => (
+                  <tr key={txn.id} style={{ backgroundColor: idx % 2 === 0 ? "white" : "#f9fafb" }}>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#1f2937" }}>{txn.id}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#374151" }}>{txn.account_id}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#059669", fontWeight: 600 }}>${txn.transaction_amount?.toFixed(2)}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.transaction_type || '-'}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.channel || '-'}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.location || '-'}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.device_id || '-'}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.ip_address || '-'}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.merchant_id || '-'}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.transaction_duration ? `${txn.transaction_duration}s` : '-'}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>
                       {new Date(txn.transaction_date).toLocaleString()}
                     </td>
                   </tr>
@@ -355,6 +373,8 @@ export default function TransactionManager() {
             </table>
           </div>
         )}
+        </div>
+        </div>
       </div>
     </div>
   );

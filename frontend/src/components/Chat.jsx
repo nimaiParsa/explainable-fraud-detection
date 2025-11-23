@@ -1,13 +1,18 @@
 import React, { useState, useEffect, useRef } from "react";
-import { postChat } from "../api";
+import { postChat, listMyTransactionAuditLogs, getCurrentUser } from "../api";
+import Navigation from "./Navigation";
 import "./Chat.css";
+import "./PageContainer.css";
 
-export default function Chat() {
+export default function Chat({ currentPage, onNavigate }) {
   const [userId, setUserId] = useState(1);
   const [txnId, setTxnId] = useState("");
   const [msg, setMsg] = useState("");
   const [history, setHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [loadingAudits, setLoadingAudits] = useState(false);
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -17,6 +22,38 @@ export default function Chat() {
   useEffect(() => {
     scrollToBottom();
   }, [history]);
+
+  useEffect(() => {
+    // Fetch current user and their audit logs
+    const fetchUserData = async () => {
+      try {
+        const user = await getCurrentUser();
+        setCurrentUser(user);
+        setUserId(user.id);
+        fetchAuditLogs();
+      } catch (error) {
+        console.error("Failed to fetch user data:", error);
+      }
+    };
+    fetchUserData();
+  }, []);
+
+  const fetchAuditLogs = async () => {
+    setLoadingAudits(true);
+    try {
+      const logs = await listMyTransactionAuditLogs(100);
+      setAuditLogs(logs);
+    } catch (error) {
+      console.error("Failed to fetch audit logs:", error);
+    } finally {
+      setLoadingAudits(false);
+    }
+  };
+
+  const handleDecisionClick = (decisionId) => {
+    setMsg(`Explain decision ${decisionId}`);
+    setTxnId(decisionId.toString());
+  };
 
   async function send(awaitingExecution = false, messageOverride = null, decisionIdOverride = null) {
     if ((!msg.trim() && !awaitingExecution && !messageOverride) || isLoading) return;
@@ -112,32 +149,52 @@ export default function Chat() {
     }
   }
 
+  function handleClearChat() {
+    setHistory([]);
+    setMsg("");
+    setTxnId("");
+  }
+
   return (
-    <div className="chat-container">
-      <div className="chat-header">
-        <h2>Fraud Detection Assistant</h2>
-        <div className="chat-settings">
-          <div className="setting-item">
-            <label>User ID:</label>
-            <input
-              type="number"
-              value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-              className="setting-input"
-            />
+    <div className="page-container">
+      <Navigation currentPage={currentPage} onNavigate={onNavigate} />
+      <div className="chat-container-wrapper">
+      {/* Left Side - Chatbot */}
+      <div className="chat-container">
+        <div className="chat-header">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <h2 style={{ margin: 0 }}>Fraud Detection Assistant</h2>
+            <button
+              onClick={handleClearChat}
+              className="clear-chat-btn"
+              disabled={isLoading || history.length === 0}
+            >
+              🗑️ Clear Chat
+            </button>
           </div>
-          <div className="setting-item">
-            <label>Transaction ID:</label>
-            <input
-              type="text"
-              value={txnId}
-              onChange={(e) => setTxnId(e.target.value)}
-              placeholder="Optional"
-              className="setting-input"
-            />
+          <div className="chat-settings">
+            <div className="setting-item">
+              <label>User ID:</label>
+              <input
+                type="number"
+                value={userId}
+                onChange={(e) => setUserId(e.target.value)}
+                className="setting-input"
+                disabled
+              />
+            </div>
+            <div className="setting-item">
+              <label>Transaction ID:</label>
+              <input
+                type="text"
+                value={txnId}
+                onChange={(e) => setTxnId(e.target.value)}
+                placeholder="Optional"
+                className="setting-input"
+              />
+            </div>
           </div>
         </div>
-      </div>
 
       <div className="chat-messages">
         {history.length === 0 ? (
@@ -318,6 +375,95 @@ export default function Chat() {
         >
           {isLoading ? "..." : "Send"}
         </button>
+      </div>
+    </div>
+
+      {/* Right Side - Audit Logs */}
+      <div className="audit-panel">
+        <div className="audit-header">
+          <h2>📋 My Audit Logs</h2>
+          <button 
+            className="refresh-btn"
+            onClick={() => fetchAuditLogs()}
+            disabled={loadingAudits}
+          >
+            {loadingAudits ? "⟳" : "🔄"} Refresh
+          </button>
+        </div>
+        
+        <div className="audit-logs-list">
+          {loadingAudits ? (
+            <div className="audit-loading">
+              <div className="loading-spinner"></div>
+              <p>Loading audit logs...</p>
+            </div>
+          ) : auditLogs.length === 0 ? (
+            <div className="audit-empty">
+              <p>📭 No audit logs found</p>
+            </div>
+          ) : (
+            auditLogs.map((log) => (
+              <div 
+                key={log.id} 
+                className="audit-log-card"
+                onClick={() => handleDecisionClick(log.id)}
+              >
+                <div className="audit-card-header">
+                  <span className="audit-decision-id">Decision #{log.id}</span>
+                  <span className={`audit-action-badge ${log.action?.toLowerCase()}`}>
+                    {log.action}
+                  </span>
+                </div>
+                
+                <div className="audit-card-body">
+                  {log.txn_id && (
+                    <div className="audit-detail">
+                      <span className="audit-label">Transaction:</span>
+                      <span className="audit-value">#{log.txn_id}</span>
+                    </div>
+                  )}
+                  
+                  <div className="audit-detail">
+                    <span className="audit-label">Actor:</span>
+                    <span className="audit-value">{log.actor}</span>
+                  </div>
+                  
+                  {log.model_name && (
+                    <div className="audit-detail">
+                      <span className="audit-label">Model:</span>
+                      <span className="audit-value">{log.model_name}</span>
+                    </div>
+                  )}
+                  
+                  {log.model_score !== null && log.model_score !== undefined && (
+                    <div className="audit-detail">
+                      <span className="audit-label">Fraud Score:</span>
+                      <span className="audit-value score">
+                        {(log.model_score * 100).toFixed(1)}%
+                      </span>
+                    </div>
+                  )}
+                  
+                  {log.explanation && (
+                    <div className="audit-explanation">
+                      <span className="audit-label">Explanation:</span>
+                      <p className="audit-explanation-text">{log.explanation}</p>
+                    </div>
+                  )}
+                  
+                  <div className="audit-timestamp">
+                    🕒 {new Date(log.created_at).toLocaleString()}
+                  </div>
+                </div>
+                
+                <div className="audit-card-footer">
+                  <span className="click-hint">Click to explain this decision</span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
       </div>
     </div>
   );

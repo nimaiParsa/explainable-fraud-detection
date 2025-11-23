@@ -2,7 +2,7 @@
 from typing import Dict, Any, Optional
 from sqlmodel import Session, select
 from datetime import datetime
-from app.models import AuditLog
+from app.models import AuditLog, Transaction, User
 from app.llm.gemini_client import generate_structured_json
 import json
 import logging
@@ -47,7 +47,7 @@ def intent_node(state: Dict[str, Any]) -> Dict[str, Any]:
         "You are an intent classifier for a fraud detection assistant.",
         "Analyze the user's current message and conversation history to:",
         "1. Determine the user's intent",
-        "2. Extract the decision ID the user is asking about (if any)",
+        "2. Extract the decision ID the user is asking about (if any), if not present in the current message, check the conversation history.",
         "",
         "IMPORTANT: Only extract decision IDs that the USER is asking about in their messages.",
         "Do NOT extract decision IDs mentioned by the assistant in suggestions or examples.",
@@ -421,36 +421,46 @@ def execute_node(state: Dict[str, Any]) -> Dict[str, Any]:
         state["reply"] = "Could not find the associated transaction for this decision."
         return state
     
-    # Mock transaction data for demonstration
-    logger.info(f"   📦 Using mock transaction data for txn_id: {txn_id}")
+    # Fetch real transaction from database
+    logger.info(f"   📦 Fetching transaction data for txn_id: {txn_id}")
+    transaction = session.get(Transaction, txn_id)
     
-    # Create mock transaction object
-    class MockTransaction:
-        def __init__(self, txn_id, decision_id):
-            self.id = txn_id
-            self.user_id = 1001
-            self.receiver_user_id = 2002
-            self.amount = 1250.50
-            self.merchant = "Amazon.com"
-            self.timestamp = datetime.utcnow()
-            self.raw_payload = {
-                "fraud_decision": {
-                    "action": "BLOCK",
-                    "reason": "High risk transaction detected",
-                    "confidence": 0.85
-                }
-            }
+    if not transaction:
+        logger.error(f"   ❌ Error: transaction {txn_id} not found in database")
+        state["execute_error"] = f"transaction {txn_id} not found"
+        state["reply"] = f"Transaction {txn_id} was not found in the system."
+        return state
     
-    transaction = MockTransaction(txn_id, decision_id)
-    logger.info(f"   ✓ Mock transaction created: ID={txn_id}, User={transaction.user_id}, Amount={transaction.amount}")
+    logger.info(f"   ✓ Transaction found: ID={txn_id}, Account={transaction.account_id}, Amount={transaction.transaction_amount}, Status={transaction.status}")
     
-    # Check if transaction was actually blocked
-    fraud_decision = transaction.raw_payload.get("fraud_decision", {}) if transaction.raw_payload else {}
-    current_action = fraud_decision.get("action", "UNKNOWN")
+    # Get current user to check role permissions
+    user_id = state.get("user_id")
+    current_user = session.get(User, user_id)
     
-    if current_action not in ["BLOCK", "ESCALATE_ANALYST", "CHALLENGE"]:
-        logger.warning(f"   ⚠️  Transaction action is '{current_action}', not blocked")
-        state["reply"] = f"Transaction {txn_id} (Decision {decision_id}) has action '{current_action}' and is not blocked. No unblock needed."
+    if not current_user:
+        logger.error(f"   ❌ Error: user {user_id} not found")
+        state["execute_error"] = "user not found"
+        state["reply"] = "User authentication error. Please try again."
+        return state
+    
+    logger.info(f"   ✓ User found: ID={user_id}, Username={current_user.username}, Role={current_user.role}")
+    
+    # Check current transaction status
+    current_status = (transaction.status or "UNKNOWN").upper()
+    
+    # Role-based permission check: users with role "user" can only overwrite CHALLENGE or BLOCK status
+    if current_user.role == "user":
+        if current_status not in ["CHALLENGE", "CHALLENGED", "BLOCK", "BLOCKED"]:
+            logger.warning(f"   ⚠️  User role '{current_user.role}' cannot overwrite status '{current_status}'")
+            state["reply"] = f"You do not have permission to modify this transaction. Users can only overwrite transactions with status 'CHALLENGE' or 'BLOCK'. Current status: '{current_status}'"
+            return state
+        logger.info(f"   ✓ Permission granted: user role can overwrite status '{current_status}'")
+    else:
+        logger.info(f"   ✓ Permission granted: role '{current_user.role}' has elevated permissions")
+    
+    if current_status not in ["BLOCK", "BLOCKED", "ESCALATE_ANALYST", "ESCALATED", "CHALLENGE", "CHALLENGED"]:
+        logger.warning(f"   ⚠️  Transaction status is '{current_status}', cannot be unblocked")
+        state["reply"] = f"Transaction {txn_id} (Decision {decision_id}) has status '{current_status}' and cannot be unblocked."
         return state
     
     # If not awaiting execution, prepare confirmation request
@@ -459,21 +469,32 @@ def execute_node(state: Dict[str, Any]) -> Dict[str, Any]:
         transaction_details = {
             "transaction_id": txn_id,
             "decision_id": decision_id,
-            "user_id": transaction.user_id,
-            "receiver_user_id": transaction.receiver_user_id,
-            "amount": transaction.amount,
-            "merchant": transaction.merchant,
-            "timestamp": transaction.timestamp.isoformat(),
-            "current_action": current_action,
-            "fraud_decision": fraud_decision
+            "account_id": transaction.account_id,
+            "amount": transaction.transaction_amount,
+            "transaction_type": transaction.transaction_type,
+            "location": transaction.location,
+            "merchant_id": transaction.merchant_id,
+            "timestamp": transaction.transaction_date.isoformat(),
+            "current_status": current_status,
+            "channel": transaction.channel
         }
         
         state["execute_pending"] = transaction_details
         state["needs_confirmation"] = True
         
         # Format details for user
-        details_text = f"""🚨 This transaction is currently blocked. Do you want to proceed with unblocking it?
-(This action will update the fraud decision to 'PASS' and create an audit log.)"""
+        details_text = f"""🚨 Transaction Details:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Transaction ID: {txn_id}
+Decision ID: {decision_id}
+Account ID: {transaction.account_id}
+Amount: ${transaction.transaction_amount:.2f}
+Location: {transaction.location or 'N/A'}
+Channel: {transaction.channel or 'N/A'}
+Current Status: {current_status}
+
+This transaction is currently {current_status}. Do you want to proceed with unblocking it?
+Reply 'yes' or 'confirm' to approve this transaction."""
         
         state["reply"] = details_text
         logger.info("✅ [EXECUTE NODE] Awaiting user confirmation")
@@ -482,50 +503,77 @@ def execute_node(state: Dict[str, Any]) -> Dict[str, Any]:
     # Execute the unblock (user has confirmed)
     logger.info("   🔄 Executing unblock action...")
     try:
-        # Mock: Update fraud decision to PASS
-        logger.info(f"   📝 Mock: Updating transaction {txn_id} status from {current_action} to PASS")
+        # Update transaction status to APPROVED
+        previous_status = transaction.status
+        transaction.status = "APPROVED"
         
-        # Update mock transaction payload
+        logger.info(f"   📝 Updating transaction {txn_id} status from {previous_status} to APPROVED")
+        
+        # Update transaction raw_payload to record the manual approval
         if transaction.raw_payload is None:
             transaction.raw_payload = {}
         
-        transaction.raw_payload["fraud_decision"] = {
-            "action": "PASS",
+        transaction.raw_payload["manual_approval"] = {
+            "action": "APPROVED",
             "reason": f"Manually unblocked via decision {decision_id}",
-            "confidence": 1.0,
-            "unblocked_by": f"user:{state.get('user_id')}",
-            "unblocked_at": datetime.utcnow().isoformat(),
-            "previous_action": current_action
+            "approved_by_user_id": user_id,
+            "approved_by_username": current_user.username,
+            "approved_at": datetime.utcnow().isoformat(),
+            "previous_status": previous_status
         }
         
-        # Mock: Create audit log (simulate with fake ID)
-        mock_audit_log_id = 99999
-        logger.info(f"   📝 Mock: Created audit log with simulated ID: {mock_audit_log_id}")
+        # Persist transaction changes
+        session.add(transaction)
+        session.commit()
+        session.refresh(transaction)
         
-        logger.info(f"   ✓ Transaction unblocked successfully (mock), audit log ID: {mock_audit_log_id}")
+        logger.info(f"   ✓ Transaction {txn_id} status updated to APPROVED")
+        
+        # Create audit log entry
+        audit_log = AuditLog(
+            txn_id=txn_id,
+            actor=current_user.username,
+            action="MANUAL_APPROVAL",
+            model_name="user-override",
+            explanation=f"Transaction manually unblocked via decision {decision_id} by {current_user.username}",
+            raw_response={
+                "decision_id": decision_id,
+                "previous_status": previous_status,
+                "new_status": "APPROVED",
+                "user_id": user_id,
+                "user_role": current_user.role
+            }
+        )
+        session.add(audit_log)
+        session.commit()
+        session.refresh(audit_log)
+        
+        logger.info(f"   ✓ Audit log created with ID: {audit_log.id}")
         
         state["execute_result"] = {
             "success": True,
             "transaction_id": txn_id,
             "decision_id": decision_id,
-            "previous_action": current_action,
-            "new_action": "PASS",
-            "audit_log_id": mock_audit_log_id
+            "previous_status": previous_status,
+            "new_status": "APPROVED",
+            "audit_log_id": audit_log.id
         }
         
         state["reply"] = f"""✅ Transaction Unblocked Successfully!
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Transaction ID: {txn_id}
 Decision ID: {decision_id}
-Previous Status: {current_action}
-New Status: PASS
+Previous Status: {previous_status}
+New Status: APPROVED
+Audit Log ID: {audit_log.id}
 
 The transaction has been unblocked and is now approved. An audit log has been created for this action."""
         
-        logger.info("✅ [EXECUTE NODE] Unblock completed successfully (mock)")
+        logger.info("✅ [EXECUTE NODE] Unblock completed successfully")
         
     except Exception as e:
         logger.error(f"   ❌ Error during unblock execution: {str(e)}")
+        session.rollback()
         state["execute_error"] = f"execution failed: {str(e)}"
         state["reply"] = f"Failed to unblock transaction: {str(e)}"
     

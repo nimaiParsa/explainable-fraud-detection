@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { getCurrentUser, updateUserProfile } from "../api";
+import Navigation from "./Navigation";
+import "./PageContainer.css";
 
-export default function UserProfile() {
+export default function UserProfile({ currentPage, onNavigate }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [displayName, setDisplayName] = useState("");
   const [age, setAge] = useState("");
@@ -58,46 +60,59 @@ export default function UserProfile() {
   }
 
   return (
-    <div style={{ maxWidth: 600, margin: "0 auto" }}>
-      <h2>User Profile</h2>
+    <div className="page-container">
+      <Navigation currentPage={currentPage} onNavigate={onNavigate} />
+      <div className="page-content">
+        <div className="simple-page-content" style={{ maxWidth: 600 }}>
+          <h2>User Profile</h2>
 
       <div style={{ 
-        border: "1px solid #ddd", 
+        border: "1px solid #e5e7eb", 
         padding: 20, 
         marginBottom: 20, 
         borderRadius: 8,
-        // backgroundColor: "#3d3d3dff"
+        backgroundColor: "#f9fafb",
+        boxShadow: "0 1px 3px rgba(0,0,0,0.1)"
       }}>
-        <h3>Account Information</h3>
-        <div style={{ marginBottom: 10 }}>
+        <h3 style={{ color: "#1f2937", marginTop: 0 }}>Account Information</h3>
+        <div style={{ marginBottom: 10, color: "#374151" }}>
           <strong>Username:</strong> {currentUser.username}
         </div>
-        <div style={{ marginBottom: 10 }}>
+        <div style={{ marginBottom: 10, color: "#374151" }}>
           <strong>Email:</strong> {currentUser.email}
         </div>
-        <div style={{ marginBottom: 10 }}>
-          <strong>Role:</strong> {currentUser.role}
+        <div style={{ marginBottom: 10, color: "#374151" }}>
+          <strong>Role:</strong> <span style={{ 
+            padding: "2px 8px",
+            backgroundColor: currentUser.role === "admin" ? "#dbeafe" : "#fef3c7",
+            color: currentUser.role === "admin" ? "#1e40af" : "#92400e",
+            borderRadius: 4,
+            fontSize: 13,
+            fontWeight: 600
+          }}>{currentUser.role}</span>
         </div>
-        <div style={{ marginBottom: 10 }}>
+        <div style={{ marginBottom: 10, color: "#374151" }}>
           <strong>Account ID:</strong> {currentUser.id}
         </div>
-        <div style={{ marginBottom: 10 }}>
+        <div style={{ marginBottom: 10, color: "#374151" }}>
           <strong>Login Attempts:</strong> {currentUser.login_attempts}
         </div>
-        <div>
+        <div style={{ color: "#374151" }}>
           <strong>Member Since:</strong> {new Date(currentUser.created_at).toLocaleDateString()}
         </div>
       </div>
 
       <div style={{ 
-        border: "1px solid #ddd", 
+        border: "1px solid #e5e7eb", 
         padding: 20, 
-        borderRadius: 8 
+        borderRadius: 8,
+        backgroundColor: "#f9fafb",
+        boxShadow: "0 1px 3px rgba(0,0,0,0.1)"
       }}>
-        <h3>Update Profile</h3>
+        <h3 style={{ color: "#1f2937", marginTop: 0 }}>Update Profile</h3>
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: 15 }}>
-            <label style={{ display: "block", marginBottom: 5 }}>
+            <label style={{ display: "block", marginBottom: 5, color: "#374151", fontWeight: 500 }}>
               Display Name:
             </label>
             <input
@@ -106,16 +121,18 @@ export default function UserProfile() {
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Your display name"
               style={{ 
-                padding: 8, 
+                padding: 10, 
                 width: "100%", 
-                borderRadius: 4, 
-                border: "1px solid #ccc" 
+                borderRadius: 6, 
+                border: "1px solid #d1d5db",
+                backgroundColor: "transparent",
+                color: "#1f2937"
               }}
             />
           </div>
 
           <div style={{ marginBottom: 15 }}>
-            <label style={{ display: "block", marginBottom: 5 }}>
+            <label style={{ display: "block", marginBottom: 5, color: "#374151", fontWeight: 500 }}>
               Age:
             </label>
             <input
@@ -126,16 +143,18 @@ export default function UserProfile() {
               min="18"
               max="120"
               style={{ 
-                padding: 8, 
+                padding: 10, 
                 width: "100%", 
-                borderRadius: 4, 
-                border: "1px solid #ccc" 
+                borderRadius: 6, 
+                border: "1px solid #d1d5db",
+                backgroundColor: "transparent",
+                color: "#1f2937"
               }}
             />
           </div>
 
           <div style={{ marginBottom: 15 }}>
-            <label style={{ display: "block", marginBottom: 5 }}>
+            <label style={{ display: "block", marginBottom: 5, color: "#374151", fontWeight: 500 }}>
               Occupation:
             </label>
             <input
@@ -144,16 +163,18 @@ export default function UserProfile() {
               onChange={(e) => setOccupation(e.target.value)}
               placeholder="Your occupation"
               style={{ 
-                padding: 8, 
+                padding: 10, 
                 width: "100%", 
-                borderRadius: 4, 
-                border: "1px solid #ccc" 
+                borderRadius: 6, 
+                border: "1px solid #d1d5db",
+                backgroundColor: "transparent",
+                color: "#1f2937"
               }}
             />
           </div>
 
           <div style={{ marginBottom: 15 }}>
-            <label style={{ display: "block", marginBottom: 5 }}>
+            <label style={{ display: "block", marginBottom: 5, color: "#374151", fontWeight: 500 }}>
               Account Balance:
             </label>
             <input
@@ -163,16 +184,18 @@ export default function UserProfile() {
               onChange={(e) => setAccountBalance(e.target.value)}
               placeholder="0.00"
               style={{ 
-                padding: 8, 
+                padding: 10, 
                 width: "100%", 
-                borderRadius: 4, 
-                border: "1px solid #ccc" 
+                borderRadius: 6, 
+                border: "1px solid #d1d5db",
+                backgroundColor: "transparent",
+                color: "#1f2937"
               }}
             />
           </div>
 
           <div style={{ marginBottom: 15 }}>
-            <label style={{ display: "block", marginBottom: 5 }}>
+            <label style={{ display: "block", marginBottom: 5, color: "#374151", fontWeight: 500 }}>
               Login Attempts:
             </label>
             <input
@@ -182,10 +205,12 @@ export default function UserProfile() {
               placeholder="0"
               min="0"
               style={{ 
-                padding: 8, 
+                padding: 10, 
                 width: "100%", 
-                borderRadius: 4, 
-                border: "1px solid #ccc" 
+                borderRadius: 6, 
+                border: "1px solid #d1d5db",
+                backgroundColor: "transparent",
+                color: "#1f2937"
               }}
             />
           </div>
@@ -194,13 +219,15 @@ export default function UserProfile() {
             type="submit" 
             disabled={loading}
             style={{ 
-              padding: "10px 20px", 
-              backgroundColor: loading ? "#6c757d" : "#007bff", 
+              padding: "12px 20px", 
+              background: loading ? "#9ca3af" : "linear-gradient(135deg, #667eea 0%, #764ba2 100%)", 
               color: "white", 
               border: "none", 
-              borderRadius: 4,
+              borderRadius: 6,
               cursor: loading ? "not-allowed" : "pointer",
-              width: "100%"
+              width: "100%",
+              fontWeight: 600,
+              fontSize: 15
             }}
           >
             {loading ? "Updating..." : "Update Profile"}
@@ -210,13 +237,18 @@ export default function UserProfile() {
         {message && (
           <div style={{ 
             marginTop: 15, 
-            padding: 10, 
-            backgroundColor: message.includes("Error") ? "#7f2626ff" : "#0e6a0ec1",
-            borderRadius: 4 
+            padding: 12, 
+            backgroundColor: message.includes("Error") ? "#fee2e2" : "#d1fae5",
+            color: message.includes("Error") ? "#991b1b" : "#065f46",
+            borderRadius: 6,
+            borderLeft: `4px solid ${message.includes("Error") ? "#ef4444" : "#10b981"}`,
+            fontWeight: 500
           }}>
             {message}
           </div>
         )}
+      </div>
+        </div>
       </div>
     </div>
   );

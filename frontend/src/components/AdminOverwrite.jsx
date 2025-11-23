@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { listTransactions, overwriteTransaction, getTransaction } from "../api";
+import Navigation from "./Navigation";
 import "./AdminOverwrite.css";
 
-export default function AdminOverwrite() {
+export default function AdminOverwrite({ currentPage, onNavigate }) {
   const [transactions, setTransactions] = useState([]);
   const [selectedTxn, setSelectedTxn] = useState(null);
   const [selectedAction, setSelectedAction] = useState("");
@@ -89,6 +90,8 @@ export default function AdminOverwrite() {
 
   return (
     <div className="admin-overwrite-container">
+      <Navigation currentPage={currentPage} onNavigate={onNavigate} />
+      
       {/* Header */}
       <div className="admin-header">
         <div className="header-content">

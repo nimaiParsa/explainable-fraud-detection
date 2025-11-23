@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from app.db import get_session
 from sqlmodel import select
-from app.models import AuditLog, Transaction
+from app.models import AuditLog, Transaction, User
 from typing import Optional
-from app.auth import require_roles
+from app.auth import require_roles, get_current_user
 from app.schemas import OverwriteRequest, OverwriteResponse
 from app.utils.pipeline import execute_action
 
@@ -30,6 +30,25 @@ def list_audit_logs(
     if actor:
         q = q.where(AuditLog.actor == actor)
     q = q.order_by(AuditLog.created_at.desc()).limit(limit)
+    items = session.exec(q).all()
+    return items
+
+@router.get("/audit-logs/my-transactions")
+def list_my_transaction_audit_logs(
+    limit: int = 100,
+    current_user: User = Depends(get_current_user),
+    session=Depends(get_session)
+):
+    """Get audit logs for transactions belonging to the current user's account"""
+    # First, get all transaction IDs for this user
+    user_txn_query = select(Transaction.id).where(Transaction.account_id == current_user.id)
+    user_txn_ids = list(session.exec(user_txn_query).all())
+    
+    # Then get audit logs for those transactions
+    if not user_txn_ids:
+        return []
+    
+    q = select(AuditLog).where(AuditLog.txn_id.in_(user_txn_ids)).order_by(AuditLog.created_at.desc()).limit(limit)
     items = session.exec(q).all()
     return items
 
