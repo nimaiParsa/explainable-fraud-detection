@@ -118,9 +118,9 @@ export async function createTransaction(payload) {
   return r.json();
 }
 
-export async function listTransactions(user_id = null) {
-  const url = user_id 
-    ? `${API_BASE}/transactions?user_id=${user_id}`
+export async function listTransactions(account_id = null) {
+  const url = account_id 
+    ? `${API_BASE}/transactions?account_id=${account_id}`
     : `${API_BASE}/transactions`;
   const r = await fetch(url, {
     headers: getAuthHeaders()
@@ -137,6 +137,32 @@ export async function getTransaction(transaction_id) {
   });
   if (!r.ok) {
     throw new Error("Failed to fetch transaction");
+  }
+  return r.json();
+}
+
+export async function overwriteTransaction(txnId, payload) {
+  const r = await fetch(`${API_BASE}/admin/tx/${txnId}/overwrite`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload)
+  });
+  if (!r.ok) {
+    const error = await r.json();
+    throw new Error(error.detail || "Failed to overwrite transaction");
+  }
+  return r.json();
+}
+
+export async function updateUserProfile(profileData) {
+  const r = await fetch(`${API_BASE}/auth/me`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(profileData)
+  });
+  if (!r.ok) {
+    const error = await r.json();
+    throw new Error(error.detail || "Failed to update profile");
   }
   return r.json();
 }

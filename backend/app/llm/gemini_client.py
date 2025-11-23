@@ -12,7 +12,7 @@ if not GEMINI_API_KEY:
 
 genai.configure(api_key=GEMINI_API_KEY)
 
-def generate_structured_json(prompt: str, schema_hint: str = None, max_output_tokens: int = 800, history: list = None) -> Dict[str, Any]:
+def generate_structured_json(prompt: str, schema_hint: str = None, max_output_tokens: int = 10000, history: list = None) -> Dict[str, Any]:
     """
     Calls Gemini and requests a JSON-serializable response.
     We add a schema_hint to encourage JSON output.
@@ -30,7 +30,7 @@ def generate_structured_json(prompt: str, schema_hint: str = None, max_output_to
     }
     
     generation_config = genai.types.GenerationConfig(
-        temperature=0.3,  # Lower temperature for more consistent JSON
+        temperature=0.2,  # Lower temperature for more consistent JSON
         max_output_tokens=max_output_tokens,
         response_mime_type="application/json",  # Request JSON response
     )

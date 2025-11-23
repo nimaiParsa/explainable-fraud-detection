@@ -193,24 +193,65 @@ def retrieve_context(state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     ).all()
     logger.info(f"   ✓ Retrieved {len(related)} related audit logs")
 
-    evidence = [{
-        "id": r.id,
-        "actor": r.actor,
-        "action": r.action,
-        "created_at": r.created_at.isoformat(),
-        "meta": getattr(r, "raw_response", {}) or {}
-    } for r in related]
+    # Build comprehensive evidence from audit logs with all available fields
+    evidence = []
+    for r in related:
+        evidence_item = {
+            "id": r.id,
+            "actor": r.actor,
+            "action": r.action,
+            "created_at": r.created_at.isoformat(),
+            "model_name": r.model_name,
+            "model_score": r.model_score,
+            "shap_values": r.shap_values,
+            "top_features": r.top_features,
+            "explanation": r.explanation,
+            "llm_response": r.llm_response,
+            "raw_response": r.raw_response or {}
+        }
+        evidence.append(evidence_item)
+
+    # Build context text with rich information
+    context_lines = []
+    for r in related:
+        line_parts = [f"[{r.created_at.isoformat()}] {r.actor}: {r.action}"]
+        
+        # Add model score if available
+        if r.model_score is not None:
+            line_parts.append(f"(FraudScore: {r.model_score:.3f})")
+        
+        # Add top features if available
+        if r.top_features:
+            # top_features can be a list of tuples [(feature, value), ...] or a dict
+            if isinstance(r.top_features, dict):
+                features_list = list(r.top_features.items())[:3]
+            else:
+                features_list = r.top_features[:3]
+            features_str = ", ".join([f"{k}={v:.2f}" for k, v in features_list])
+            line_parts.append(f"[TopFeatures: {features_str}]")
+        
+        # Add explanation if available
+        if r.explanation:
+            line_parts.append(f"- {r.explanation[:100]}..." if len(r.explanation) > 100 else f"- {r.explanation}")
+        
+        context_lines.append(" ".join(line_parts))
 
     context = {
         "decision_id": decision_id,
-        "context_text": "\n".join(f"[{r.created_at.isoformat()}] {r.actor}: {r.action}" for r in related),
+        "context_text": "\n".join(context_lines),
         "evidence": evidence,
         "root": {
             "id": root.id,
             "actor": root.actor,
             "action": root.action,
             "created_at": root.created_at.isoformat(),
-            "txn_id": root.txn_id
+            "txn_id": root.txn_id,
+            "model_name": root.model_name,
+            "model_score": root.model_score,
+            "shap_values": root.shap_values,
+            "explanation": root.explanation,
+            "llm_response": root.llm_response,
+            "raw_response": root.raw_response or {}
         }
     }
     
@@ -239,25 +280,71 @@ def explainability_node(state: Dict[str, Any]) -> Dict[str, Any]:
     logger.info(f"   Context available: {len(ctx.get('evidence', []))} evidence items")
     logger.info(f"   History available: {len(history)} messages")
     
+    # Extract key information from root decision
+    root_info = ctx.get("root", {})
+    model_score = root_info.get("model_score")
+    top_features = root_info.get("top_features", [])
+    shap_values = root_info.get("shap_values", {})
+    detector_signals = root_info.get("raw_response", {}).get("detector_signals", {})
+    
     # Compose prompt (history is passed separately to the chat API)
     prompt_parts = [
         "You are an explainability agent for fraud detection decisions.",
+        "You have access to comprehensive audit logs with fraud detection model outputs.",
         f"Decision ID: {ctx['decision_id']}",
+        ""
+    ]
+    
+    # Add model information if available
+    if root_info.get("model_name"):
+        prompt_parts.append(f"Model: {root_info['model_name']}")
+    
+    if model_score is not None:
+        prompt_parts.append(f"Fraud Score: {model_score:.4f} (0=legitimate, 1=fraud)")
+    
+    # Add top contributing features
+    if top_features:
+        prompt_parts.append("\nTop Contributing Features:")
+        # top_features can be a list of tuples [(feature, value), ...] or a dict
+        if isinstance(top_features, dict):
+            features_list = list(top_features.items())[:5]
+        else:
+            features_list = top_features[:5]
+        for feature, importance in features_list:
+            prompt_parts.append(f"  - {feature}: {importance:.4f}")
+    
+    # Add SHAP values context if available
+    if shap_values:
+        prompt_parts.append("\nSHAP Values Available: Yes (feature importance for this specific transaction)")
+    
+    # Add detector signals if available
+    if detector_signals:
+        prompt_parts.append("\nDetector Signals:")
+        for key, value in detector_signals.items():
+            if key not in ["shap_values", "top_features"]:  # Avoid duplication
+                prompt_parts.append(f"  - {key}: {value}")
+    
+    prompt_parts.extend([
         "",
-        "Context (audit logs):",
+        "Full Audit Trail:",
         ctx.get("context_text", ""),
         "",
         f"User question: {user_question}",
-        ""
-    ]
-    prompt_parts += [
+        "",
+        "Instructions:",
+        "- Explain the fraud decision using the model score, top features, and SHAP values",
+        "- Be specific about which features contributed to the decision and how",
+        "- Reference the audit trail to show the decision timeline",
+        "- Use plain language that a non-technical user can understand",
+        "- If the LLM provided an explanation in the audit log, YOU MUST GIVE EXACTLY THAT SAME EXPLANATION again here",
+        "",
         "Return JSON with fields:",
-        "- explanation (string)",
-        "- confidence (0-1 number)",
-        "- reasons (list of short strings)",
-        "- suggested_followups (list of short strings)",
+        "- explanation (string): Concise explanation of the fraud decision",
+        "- confidence (0-1 number): Your confidence in this explanation",
+        "- reasons (list of short strings): Key factors that led to this decision",
+        "- suggested_followups (list of short strings): Questions user might ask next",
         "If uncertain, set confidence < 0.5 and propose follow-ups."
-    ]
+    ])
     prompt = "\n".join(prompt_parts)
 
     schema_hint = json.dumps({

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.exceptions import RequestValidationError
 from sqlmodel import Session, select
-from app.schemas import UserRegister, UserLogin, Token, UserResponse
+from app.schemas import UserRegister, UserLogin, Token, UserResponse, UserUpdate
 from app.models import User
 from app.db import get_session
 from app.auth import (
@@ -84,4 +84,29 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), session: Session = D
 @router.get("/auth/me", response_model=UserResponse)
 def get_me(current_user: User = Depends(get_current_user)):
     """Get current user information"""
+    return current_user
+
+@router.put("/auth/me", response_model=UserResponse)
+def update_profile(
+    user_update: UserUpdate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Update current user profile"""
+    # Update allowed fields
+    if user_update.display_name is not None:
+        current_user.display_name = user_update.display_name
+    if user_update.age is not None:
+        current_user.age = user_update.age
+    if user_update.occupation is not None:
+        current_user.occupation = user_update.occupation
+    if user_update.account_balance is not None:
+        current_user.account_balance = user_update.account_balance
+    if user_update.login_attempts is not None:
+        current_user.login_attempts = user_update.login_attempts
+    
+    session.add(current_user)
+    session.commit()
+    session.refresh(current_user)
+    
     return current_user

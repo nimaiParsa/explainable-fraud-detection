@@ -16,30 +16,30 @@ def create_transaction(
     current_user: User = Depends(require_roles(["user", "admin", "analyst"]))
 ):
     """Create a new transaction (requires authentication)"""
-    # Verify user exists
-    user = session.get(User, transaction.user_id)
+    # Verify account user exists
+    user = session.get(User, transaction.account_id)
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=404, detail="Account user not found")
     
     # Build raw_payload if not provided
     if transaction.raw_payload is None:
         transaction.raw_payload = {
-            "amount": transaction.amount,
-            "merchant": transaction.merchant
+            "transaction_amount": transaction.transaction_amount,
+            "merchant_id": transaction.merchant_id,
+            "channel": transaction.channel
         }
     
-    # Verify receiver user exists if provided
-    if transaction.receiver_user_id is not None:
-        receiver_user = session.get(User, transaction.receiver_user_id)
-        if not receiver_user:
-            raise HTTPException(status_code=404, detail="Receiver user not found")
-    
-    # Create transaction
+    # Create transaction with new schema
     db_transaction = Transaction(
-        user_id=transaction.user_id,  # sender/account owner
-        receiver_user_id=transaction.receiver_user_id,  # recipient
-        amount=transaction.amount,
-        merchant=transaction.merchant,
+        account_id=transaction.account_id,
+        transaction_amount=transaction.transaction_amount,
+        transaction_type=transaction.transaction_type,
+        location=transaction.location,
+        device_id=transaction.device_id,
+        ip_address=transaction.ip_address,
+        merchant_id=transaction.merchant_id,
+        channel=transaction.channel,
+        transaction_duration=transaction.transaction_duration,
         raw_payload=transaction.raw_payload
     )
     
@@ -49,6 +49,8 @@ def create_transaction(
     
     # Run the fraud detection pipeline
     decision = run_pipeline_for_txn(db_transaction, session)
+    if db_transaction.raw_payload is None:
+        db_transaction.raw_payload = {}
     db_transaction.raw_payload["fraud_decision"] = decision
     
     # Save updated transaction with fraud decision
@@ -60,7 +62,7 @@ def create_transaction(
 
 @router.get("/transactions", response_model=List[TransactionResponse])
 def list_transactions(
-    user_id: int = None, 
+    account_id: int = None, 
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
@@ -69,9 +71,9 @@ def list_transactions(
     
     # Non-admin users can only see their own transactions
     if current_user.role not in ["admin", "analyst"]:
-        query = query.where(Transaction.user_id == current_user.id)
-    elif user_id:
-        query = query.where(Transaction.user_id == user_id)
+        query = query.where(Transaction.account_id == current_user.id)
+    elif account_id:
+        query = query.where(Transaction.account_id == account_id)
     
     transactions = session.exec(query).all()
     return transactions
@@ -88,7 +90,7 @@ def get_transaction(
         raise HTTPException(status_code=404, detail="Transaction not found")
     
     # Non-admin users can only see their own transactions
-    if current_user.role not in ["admin", "analyst"] and transaction.user_id != current_user.id:
+    if current_user.role not in ["admin", "analyst"] and transaction.account_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to view this transaction")
     
     return transaction

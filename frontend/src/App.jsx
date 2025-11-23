@@ -2,7 +2,9 @@ import React, {useState, useEffect} from "react";
 import Chat from "./components/Chat";
 import ConsentManager from "./components/ConsentManager";
 import AdminReview from "./components/AdminReview";
+import AdminOverwrite from "./components/AdminOverwrite";
 import TransactionManager from "./components/TransactionManager";
+import UserProfile from "./components/UserProfile";
 import Login from "./components/Login";
 import { isAuthenticated, logout, getCurrentUser } from "./api";
 
@@ -49,7 +51,9 @@ export default function App(){
           <button onClick={()=>setPage("chat")}>Chat</button>
           <button onClick={()=>setPage("consent")}>Consent</button>
           <button onClick={()=>setPage("admin")}>Admin</button>
+          <button onClick={()=>setPage("overwrite")}>Overwrite</button>
           <button onClick={()=>setPage("transactions")}>Transactions</button>
+          <button onClick={()=>setPage("profile")}>Profile</button>
         </nav>
         <div style={{ display: "flex", gap: 15, alignItems: "center" }}>
           {currentUser && (
@@ -75,7 +79,9 @@ export default function App(){
       {page==="chat" && <Chat/>}
       {page==="consent" && <ConsentManager/>}
       {page==="admin" && <AdminReview/>}
+      {page==="overwrite" && <AdminOverwrite/>}
       {page==="transactions" && <TransactionManager/>}
+      {page==="profile" && <UserProfile/>}
     </div>
   );
 }

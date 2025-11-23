@@ -1,8 +1,11 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from app.db import get_session
 from sqlmodel import select
 from app.models import AuditLog, Transaction
 from typing import Optional
+from app.auth import require_roles
+from app.schemas import OverwriteRequest, OverwriteResponse
+from app.utils.pipeline import execute_action
 
 router = APIRouter()
 
@@ -34,3 +37,51 @@ def list_audit_logs(
 def get_tx(txn_id: int, session=Depends(get_session)):
     txn = session.get(Transaction, txn_id)
     return txn
+
+
+@router.post("/admin/tx/{txn_id}/overwrite", response_model=OverwriteResponse)
+def overwrite_transaction(
+    txn_id: int,
+    req: OverwriteRequest,
+    session=Depends(get_session),
+    current_user = Depends(require_roles(["admin"]))
+):
+    """Admin endpoint to overwrite an escalated transaction's action/status."""
+    txn = session.get(Transaction, txn_id)
+    if not txn:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    # Allow overwrite only for transactions that are escalated
+    if (txn.status or "").upper() != "ESCALATED":
+        raise HTTPException(status_code=400, detail="Transaction is not in escalated status")
+
+    allowed = {"PASS", "BLOCK", "CHALLENGE", "ESCALATE_ANALYST"}
+    action = (req.action or "").upper()
+    if action not in allowed:
+        raise HTTPException(status_code=400, detail=f"Invalid action '{req.action}'")
+
+    previous_status = txn.status
+
+    # Execute action which will update transaction status via pipeline.execute_action
+    exec_result = execute_action(txn.id, action, session)
+
+    # Record an audit log for admin override
+    audit = AuditLog(
+        txn_id=txn.id,
+        actor=getattr(current_user, "username", "admin"),
+        action=action,
+        model_name="admin-override",
+        explanation=req.note or "Admin overwrite",
+        raw_response={"exec_result": exec_result}
+    )
+    session.add(audit)
+    session.commit()
+    session.refresh(audit)
+
+    return OverwriteResponse(
+        txn_id=txn.id,
+        previous_status=previous_status,
+        new_status=txn.status,
+        action=action,
+        audit_id=audit.id
+    )

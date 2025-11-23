@@ -3,13 +3,18 @@ import { createTransaction, listTransactions, getCurrentUser } from "../api";
 
 export default function TransactionManager() {
   const [currentUser, setCurrentUser] = useState(null);
-  const [userId, setUserId] = useState("");
-  const [receiverUserId, setReceiverUserId] = useState("");
-  const [amount, setAmount] = useState("");
-  const [merchant, setMerchant] = useState("");
+  const [accountId, setAccountId] = useState("");
+  const [transactionAmount, setTransactionAmount] = useState("");
+  const [transactionType, setTransactionType] = useState("debit");
+  const [location, setLocation] = useState("");
+  const [deviceId, setDeviceId] = useState("");
+  const [ipAddress, setIpAddress] = useState("");
+  const [merchantId, setMerchantId] = useState("");
+  const [channel, setChannel] = useState("ONLINE");
+  const [transactionDuration, setTransactionDuration] = useState("");
   const [transactions, setTransactions] = useState([]);
   const [message, setMessage] = useState("");
-  const [filterUserId, setFilterUserId] = useState("");
+  const [filterAccountId, setFilterAccountId] = useState("");
 
   useEffect(() => {
     loadCurrentUser();
@@ -20,7 +25,7 @@ export default function TransactionManager() {
     try {
       const user = await getCurrentUser();
       setCurrentUser(user);
-      setUserId(user.id.toString());
+      setAccountId(user.id.toString());
     } catch (err) {
       console.error("Failed to load current user:", err);
     }
@@ -28,7 +33,7 @@ export default function TransactionManager() {
 
   const loadTransactions = async () => {
     try {
-      const filter = filterUserId ? parseInt(filterUserId) : null;
+      const filter = filterAccountId ? parseInt(filterAccountId) : null;
       const data = await listTransactions(filter);
       setTransactions(data);
     } catch (err) {
@@ -40,24 +45,34 @@ export default function TransactionManager() {
     e.preventDefault();
     setMessage("");
 
-    if (!amount || !merchant) {
-      setMessage("Please fill in all fields");
+    if (!transactionAmount) {
+      setMessage("Please fill in transaction amount");
       return;
     }
 
     try {
       const payload = {
-        user_id: parseInt(userId),
-        receiver_user_id: receiverUserId ? parseInt(receiverUserId) : null,
-        amount: parseFloat(amount),
-        merchant: merchant
+        account_id: parseInt(accountId),
+        transaction_amount: parseFloat(transactionAmount),
+        transaction_type: transactionType || null,
+        location: location || null,
+        device_id: deviceId || null,
+        ip_address: ipAddress || null,
+        merchant_id: merchantId ? parseInt(merchantId) : null,
+        channel: channel || "ONLINE",
+        transaction_duration: transactionDuration ? parseFloat(transactionDuration) : null
       };
 
       const result = await createTransaction(payload);
       setMessage(`Transaction created successfully! ID: ${result.id}`);
-      setAmount("");
-      setMerchant("");
-      setReceiverUserId("");
+      setTransactionAmount("");
+      setTransactionType("debit");
+      setLocation("");
+      setDeviceId("");
+      setIpAddress("");
+      setMerchantId("");
+      setChannel("ONLINE");
+      setTransactionDuration("");
       loadTransactions();
     } catch (err) {
       setMessage("Error creating transaction: " + err.message);
@@ -94,11 +109,11 @@ export default function TransactionManager() {
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: 10 }}>
             <label>
-              Sender User ID (Account Owner):
+              Account ID:
               <input
                 type="number"
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
                 style={{ marginLeft: 10, padding: 5, width: 100 }}
                 required
                 disabled={currentUser?.role === "user"}
@@ -113,25 +128,12 @@ export default function TransactionManager() {
 
           <div style={{ marginBottom: 10 }}>
             <label>
-              Receiver User ID (optional):
-              <input
-                type="number"
-                value={receiverUserId}
-                onChange={(e) => setReceiverUserId(e.target.value)}
-                placeholder="Leave empty if none"
-                style={{ marginLeft: 10, padding: 5, width: 150 }}
-              />
-            </label>
-          </div>
-
-          <div style={{ marginBottom: 10 }}>
-            <label>
               Amount:
               <input
                 type="number"
                 step="0.01"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                value={transactionAmount}
+                onChange={(e) => setTransactionAmount(e.target.value)}
                 placeholder="100.00"
                 style={{ marginLeft: 10, padding: 5, width: 150 }}
                 required
@@ -141,14 +143,95 @@ export default function TransactionManager() {
 
           <div style={{ marginBottom: 10 }}>
             <label>
-              Merchant:
+              Transaction Type:
+              <select
+                value={transactionType}
+                onChange={(e) => setTransactionType(e.target.value)}
+                style={{ marginLeft: 10, padding: 5, width: 150 }}
+              >
+                <option value="debit">Debit</option>
+                <option value="credit">Credit</option>
+              </select>
+            </label>
+          </div>
+
+          <div style={{ marginBottom: 10 }}>
+            <label>
+              Channel:
+              <select
+                value={channel}
+                onChange={(e) => setChannel(e.target.value)}
+                style={{ marginLeft: 10, padding: 5, width: 150 }}
+              >
+                <option value="ONLINE">ONLINE</option>
+                <option value="ATM">ATM</option>
+                <option value="BRANCH">BRANCH</option>
+              </select>
+            </label>
+          </div>
+
+          <div style={{ marginBottom: 10 }}>
+            <label>
+              Location:
               <input
                 type="text"
-                value={merchant}
-                onChange={(e) => setMerchant(e.target.value)}
-                placeholder="e.g., Amazon, Walmart"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="City, Country"
                 style={{ marginLeft: 10, padding: 5, width: 250 }}
-                required
+              />
+            </label>
+          </div>
+
+          <div style={{ marginBottom: 10 }}>
+            <label>
+              Device ID:
+              <input
+                type="text"
+                value={deviceId}
+                onChange={(e) => setDeviceId(e.target.value)}
+                placeholder="Device identifier"
+                style={{ marginLeft: 10, padding: 5, width: 250 }}
+              />
+            </label>
+          </div>
+
+          <div style={{ marginBottom: 10 }}>
+            <label>
+              IP Address:
+              <input
+                type="text"
+                value={ipAddress}
+                onChange={(e) => setIpAddress(e.target.value)}
+                placeholder="192.168.1.1"
+                style={{ marginLeft: 10, padding: 5, width: 200 }}
+              />
+            </label>
+          </div>
+
+          <div style={{ marginBottom: 10 }}>
+            <label>
+              Merchant ID:
+              <input
+                type="number"
+                value={merchantId}
+                onChange={(e) => setMerchantId(e.target.value)}
+                placeholder="Merchant ID"
+                style={{ marginLeft: 10, padding: 5, width: 150 }}
+              />
+            </label>
+          </div>
+
+          <div style={{ marginBottom: 10 }}>
+            <label>
+              Transaction Duration (seconds):
+              <input
+                type="number"
+                step="0.01"
+                value={transactionDuration}
+                onChange={(e) => setTransactionDuration(e.target.value)}
+                placeholder="30.5"
+                style={{ marginLeft: 10, padding: 5, width: 150 }}
               />
             </label>
           </div>
@@ -190,12 +273,12 @@ export default function TransactionManager() {
         
         <div style={{ marginBottom: 15, display: "flex", gap: 10 }}>
           <label>
-            Filter by User ID:
+            Filter by Account ID:
             <input
               type="number"
-              value={filterUserId}
-              onChange={(e) => setFilterUserId(e.target.value)}
-              placeholder="All users"
+              value={filterAccountId}
+              onChange={(e) => setFilterAccountId(e.target.value)}
+              placeholder="All accounts"
               style={{ marginLeft: 10, padding: 5, width: 100 }}
             />
           </label>
@@ -214,7 +297,7 @@ export default function TransactionManager() {
           </button>
           <button 
             onClick={() => {
-              setFilterUserId("");
+              setFilterAccountId("");
               setTimeout(loadTransactions, 0);
             }}
             style={{ 
@@ -233,32 +316,44 @@ export default function TransactionManager() {
         {transactions.length === 0 ? (
           <p>No transactions found</p>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ backgroundColor: "#5a5a5aff" }}>
-                <th style={{ padding: 10, textAlign: "left", border: "1px solid #dee2e6" }}>ID</th>
-                <th style={{ padding: 10, textAlign: "left", border: "1px solid #dee2e6" }}>Sender ID</th>
-                <th style={{ padding: 10, textAlign: "left", border: "1px solid #dee2e6" }}>Receiver ID</th>
-                <th style={{ padding: 10, textAlign: "left", border: "1px solid #dee2e6" }}>Amount</th>
-                <th style={{ padding: 10, textAlign: "left", border: "1px solid #dee2e6" }}>Merchant</th>
-                <th style={{ padding: 10, textAlign: "left", border: "1px solid #dee2e6" }}>Timestamp</th>
-              </tr>
-            </thead>
-            <tbody>
-              {transactions.map((txn) => (
-                <tr key={txn.id}>
-                  <td style={{ padding: 10, border: "1px solid #dee2e6" }}>{txn.id}</td>
-                  <td style={{ padding: 10, border: "1px solid #dee2e6" }}>{txn.user_id}</td>
-                  <td style={{ padding: 10, border: "1px solid #dee2e6" }}>{txn.receiver_user_id || '-'}</td>
-                  <td style={{ padding: 10, border: "1px solid #dee2e6" }}>${txn.amount.toFixed(2)}</td>
-                  <td style={{ padding: 10, border: "1px solid #dee2e6" }}>{txn.merchant}</td>
-                  <td style={{ padding: 10, border: "1px solid #dee2e6" }}>
-                    {new Date(txn.timestamp).toLocaleString()}
-                  </td>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1200 }}>
+              <thead>
+                <tr style={{ backgroundColor: "#5a5a5aff" }}>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>ID</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Account ID</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Amount</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Type</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Channel</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Location</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Device ID</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>IP</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Merchant ID</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Duration</th>
+                  <th style={{ padding: 8, textAlign: "left", border: "1px solid #dee2e6", fontSize: 13 }}>Date</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {transactions.map((txn) => (
+                  <tr key={txn.id}>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.id}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.account_id}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>${txn.transaction_amount?.toFixed(2)}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.transaction_type || '-'}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.channel || '-'}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.location || '-'}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.device_id || '-'}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.ip_address || '-'}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.merchant_id || '-'}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>{txn.transaction_duration ? `${txn.transaction_duration}s` : '-'}</td>
+                    <td style={{ padding: 8, border: "1px solid #dee2e6", fontSize: 12 }}>
+                      {new Date(txn.transaction_date).toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

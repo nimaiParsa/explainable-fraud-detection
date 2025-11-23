@@ -23,20 +23,44 @@ class AuditEntry(BaseModel):
     prompt: Optional[str]
     raw_response: Optional[dict]
 
+
+class OverwriteRequest(BaseModel):
+    action: str  # PASS, BLOCK, CHALLENGE, ESCALATE_ANALYST
+    note: Optional[str] = None
+
+
+class OverwriteResponse(BaseModel):
+    txn_id: int
+    previous_status: Optional[str]
+    new_status: Optional[str]
+    action: str
+    audit_id: Optional[int]
+
 class TransactionCreate(BaseModel):
-    user_id: int  # sender/account owner
-    receiver_user_id: Optional[int] = None  # recipient
-    amount: float
-    merchant: str
+    account_id: int  # AccountID -> foreign key to user.id
+    transaction_amount: float  # TransactionAmount
+    transaction_type: Optional[str] = None  # TransactionType (debit/credit)
+    location: Optional[str] = None  # Location
+    device_id: Optional[str] = None  # DeviceID
+    ip_address: Optional[str] = None  # IP Address
+    merchant_id: Optional[int] = None  # MerchantID
+    channel: Optional[str] = "ONLINE"  # Channel (ATM/ONLINE/BRANCH)
+    transaction_duration: Optional[float] = None  # TransactionDuration (seconds)
     raw_payload: Optional[dict] = None
 
 class TransactionResponse(BaseModel):
     id: int
-    user_id: Optional[int]  # sender/account owner
-    receiver_user_id: Optional[int]  # recipient
-    amount: float
-    merchant: Optional[str]
-    timestamp: datetime
+    account_id: Optional[int]
+    transaction_amount: float
+    transaction_date: datetime
+    transaction_type: Optional[str]
+    location: Optional[str]
+    device_id: Optional[str]
+    ip_address: Optional[str]
+    merchant_id: Optional[int]
+    channel: Optional[str]
+    transaction_duration: Optional[float]
+    status: Optional[str]
     raw_payload: Optional[dict]
     
     class Config:
@@ -69,6 +93,17 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     created_at: datetime
+    age: Optional[int] = None
+    occupation: Optional[str] = None
+    login_attempts: int = 0
+    account_balance: float = 0.0
     
     class Config:
         from_attributes = True
+
+class UserUpdate(BaseModel):
+    display_name: Optional[str] = None
+    age: Optional[int] = None
+    occupation: Optional[str] = None
+    account_balance: Optional[float] = None
+    login_attempts: Optional[int] = None
