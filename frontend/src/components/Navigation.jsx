@@ -33,6 +33,12 @@ export default function Navigation({ currentPage, onNavigate }) {
     <div className="app-navbar">
       <nav className="navbar-links">
         <button 
+          className={currentPage === "home" ? "active" : ""} 
+          onClick={() => handleNavigate("home")}
+        >
+          Home
+        </button>
+        <button 
           className={currentPage === "chat" ? "active" : ""} 
           onClick={() => handleNavigate("chat")}
         >

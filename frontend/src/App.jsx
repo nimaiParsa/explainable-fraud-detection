@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from "react";
+import Home from "./components/Home";
 import Chat from "./components/Chat";
 import ConsentManager from "./components/ConsentManager";
 import AdminReview from "./components/AdminReview";
@@ -9,7 +10,7 @@ import Login from "./components/Login";
 import { isAuthenticated, getCurrentUser } from "./api";
 
 export default function App(){
-  const [page, setPage] = useState("chat");
+  const [page, setPage] = useState("home");
   const [authenticated, setAuthenticated] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
 
@@ -40,6 +41,7 @@ export default function App(){
   // All pages now render in full screen with navigation
   return (
     <>
+      {page==="home" && <Home currentPage="home" onNavigate={setPage} />}
       {page==="chat" && <Chat currentPage="chat" onNavigate={setPage} />}
       {page==="consent" && <ConsentManager currentPage="consent" onNavigate={setPage} />}
       {page==="admin" && <AdminReview currentPage="admin" onNavigate={setPage} />}

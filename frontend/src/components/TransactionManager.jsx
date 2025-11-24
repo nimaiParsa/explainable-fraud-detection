@@ -15,7 +15,7 @@ export default function TransactionManager({ currentPage, onNavigate }) {
   const [channel, setChannel] = useState("ONLINE");
   const [transactionDuration, setTransactionDuration] = useState("");
   const [transactions, setTransactions] = useState([]);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(null);
   const [filterAccountId, setFilterAccountId] = useState("");
 
   useEffect(() => {
@@ -39,16 +39,16 @@ export default function TransactionManager({ currentPage, onNavigate }) {
       const data = await listTransactions(filter);
       setTransactions(data);
     } catch (err) {
-      setMessage("Error loading transactions: " + err.message);
+      setMessage({ text: "Error loading transactions: " + err.message, status: "ERROR" });
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setMessage("");
+    setMessage(null);
 
     if (!transactionAmount) {
-      setMessage("Please fill in transaction amount");
+      setMessage({ text: "Please fill in transaction amount", status: "ERROR" });
       return;
     }
 
@@ -66,7 +66,14 @@ export default function TransactionManager({ currentPage, onNavigate }) {
       };
 
       const result = await createTransaction(payload);
-      setMessage(`Transaction created successfully! ID: ${result.id}`);
+      // Determine message and severity based on returned status
+      const status = result.status || "PENDING";
+      let msg = `Transaction created successfully! ID: ${result.id} — status: ${status}`;
+      // If status indicates action required, show as warning/error
+      if (["BLOCKED", "CHALLENGED", "ESCALATED"].includes(status)) {
+        msg = `Attention: Transaction ${result.id} flagged as ${status}`;
+      }
+      setMessage({ text: msg, status });
       setTransactionAmount("");
       setTransactionType("debit");
       setLocation("");
@@ -75,9 +82,10 @@ export default function TransactionManager({ currentPage, onNavigate }) {
       setMerchantId("");
       setChannel("ONLINE");
       setTransactionDuration("");
-      loadTransactions();
+      // Refresh list to show updated status
+      await loadTransactions();
     } catch (err) {
-      setMessage("Error creating transaction: " + err.message);
+      setMessage({ text: "Error creating transaction: " + err.message, status: "ERROR" });
     }
   };
 
@@ -266,13 +274,37 @@ export default function TransactionManager({ currentPage, onNavigate }) {
           <div style={{ 
             marginTop: 15, 
             padding: 12, 
-            backgroundColor: message.includes("Error") ? "#fee2e2" : "#d1fae5",
-            color: message.includes("Error") ? "#991b1b" : "#065f46",
+            backgroundColor: (() => {
+              const status = typeof message === 'string' ? 'SUCCESS' : (message.status || 'SUCCESS');
+              if (status === 'ERROR') return '#fee2e2';
+              if (status === 'BLOCKED') return '#fee2e2';
+              if (status === 'CHALLENGED') return '#fef3c7';
+              if (status === 'ESCALATED') return '#ede9fe';
+              if (status === 'APPROVED') return '#d1fae5';
+              return '#dbeafe'; // PENDING - light blue
+            })(),
+            color: (() => {
+              const status = typeof message === 'string' ? 'SUCCESS' : (message.status || 'SUCCESS');
+              if (status === 'ERROR') return '#991b1b';
+              if (status === 'BLOCKED') return '#991b1b';
+              if (status === 'CHALLENGED') return '#92400e';
+              if (status === 'ESCALATED') return '#5b21b6';
+              if (status === 'APPROVED') return '#065f46';
+              return '#1e40af'; // PENDING - dark blue
+            })(),
             borderRadius: 6,
-            borderLeft: `4px solid ${message.includes("Error") ? "#ef4444" : "#10b981"}`,
+            borderLeft: `4px solid ${(() => {
+              const status = typeof message === 'string' ? 'SUCCESS' : (message.status || 'SUCCESS');
+              if (status === 'ERROR') return '#ef4444';
+              if (status === 'BLOCKED') return '#ef4444';
+              if (status === 'CHALLENGED') return '#f59e0b';
+              if (status === 'ESCALATED') return '#8b5cf6';
+              if (status === 'APPROVED') return '#10b981';
+              return '#3b82f6'; // PENDING - blue
+            })()}`,
             fontWeight: 500
           }}>
-            {message}
+            {typeof message === 'string' ? message : message.text}
           </div>
         )}
       </div>
@@ -348,6 +380,7 @@ export default function TransactionManager({ currentPage, onNavigate }) {
                   <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>IP</th>
                   <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Merchant ID</th>
                   <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Duration</th>
+                  <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Status</th>
                   <th style={{ padding: 10, textAlign: "left", border: "1px solid #e5e7eb", fontSize: 13, color: "white", fontWeight: 600 }}>Date</th>
                 </tr>
               </thead>
@@ -363,7 +396,26 @@ export default function TransactionManager({ currentPage, onNavigate }) {
                     <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.device_id || '-'}</td>
                     <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.ip_address || '-'}</td>
                     <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.merchant_id || '-'}</td>
-                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>{txn.transaction_duration ? `${txn.transaction_duration}s` : '-'}</td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>
+                      {txn.transaction_duration ? `${txn.transaction_duration}s` : '-'}
+                    </td>
+                    <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12 }}>
+                      {/* Status badge */}
+                      {(() => {
+                        const s = (txn.status || 'PENDING').toUpperCase();
+                        let bg = '#f3f4f6';
+                        let color = '#374151';
+                        if (s === 'APPROVED') { bg = '#d1fae5'; color = '#065f46'; }
+                        if (s === 'BLOCKED') { bg = '#fee2e2'; color = '#991b1b'; }
+                        if (s === 'CHALLENGED') { bg = '#fef3c7'; color = '#92400e'; }
+                        if (s === 'ESCALATED') { bg = '#ede9fe'; color = '#5b21b6'; }
+                        return (
+                          <span style={{ display: 'inline-block', padding: '6px 10px', borderRadius: 9999, backgroundColor: bg, color: color, fontWeight: 600, fontSize: 12 }}>
+                            {s}
+                          </span>
+                        );
+                      })()}
+                    </td>
                     <td style={{ padding: 10, border: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>
                       {new Date(txn.transaction_date).toLocaleString()}
                     </td>

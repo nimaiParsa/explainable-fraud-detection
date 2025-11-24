@@ -203,7 +203,7 @@ def retrieve_context(state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "created_at": r.created_at.isoformat(),
             "model_name": r.model_name,
             "model_score": r.model_score,
-            "shap_values": r.shap_values,
+            # "shap_values": r.shap_values,
             "top_features": r.top_features,
             "explanation": r.explanation,
             "llm_response": r.llm_response,
@@ -220,15 +220,15 @@ def retrieve_context(state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if r.model_score is not None:
             line_parts.append(f"(FraudScore: {r.model_score:.3f})")
         
-        # Add top features if available
+        # Add top features if available (these are SHAP contribution values, not actual values)
         if r.top_features:
-            # top_features can be a list of tuples [(feature, value), ...] or a dict
+            # top_features can be a list of tuples [(feature, SHAP_value), ...] or a dict
             if isinstance(r.top_features, dict):
                 features_list = list(r.top_features.items())[:3]
             else:
                 features_list = r.top_features[:3]
-            features_str = ", ".join([f"{k}={v:.2f}" for k, v in features_list])
-            line_parts.append(f"[TopFeatures: {features_str}]")
+            features_str = ", ".join([f"{k}(SHAP:{v:.3f})" for k, v in features_list])
+            line_parts.append(f"[Top Contributing Features by SHAP: {features_str}]")
         
         # Add explanation if available
         if r.explanation:
@@ -283,7 +283,7 @@ def explainability_node(state: Dict[str, Any]) -> Dict[str, Any]:
     # Extract key information from root decision
     root_info = ctx.get("root", {})
     model_score = root_info.get("model_score")
-    top_features = root_info.get("top_features", [])
+    # top_features = root_info.get("top_features", [])
     shap_values = root_info.get("shap_values", {})
     detector_signals = root_info.get("raw_response", {}).get("detector_signals", {})
     
@@ -296,33 +296,23 @@ def explainability_node(state: Dict[str, Any]) -> Dict[str, Any]:
     ]
     
     # Add model information if available
-    if root_info.get("model_name"):
-        prompt_parts.append(f"Model: {root_info['model_name']}")
+    # if root_info.get("model_name"):
+    #     prompt_parts.append(f"Model: {root_info['model_name']}")
     
-    if model_score is not None:
-        prompt_parts.append(f"Fraud Score: {model_score:.4f} (0=legitimate, 1=fraud)")
-    
-    # Add top contributing features
-    if top_features:
-        prompt_parts.append("\nTop Contributing Features:")
-        # top_features can be a list of tuples [(feature, value), ...] or a dict
-        if isinstance(top_features, dict):
-            features_list = list(top_features.items())[:5]
-        else:
-            features_list = top_features[:5]
-        for feature, importance in features_list:
-            prompt_parts.append(f"  - {feature}: {importance:.4f}")
+    # if model_score is not None:
+    #     prompt_parts.append(f"Fraud Score: {model_score:.4f} (0=legitimate, 1=fraud)")
     
     # Add SHAP values context if available
-    if shap_values:
-        prompt_parts.append("\nSHAP Values Available: Yes (feature importance for this specific transaction)")
+    # if shap_values:
+        # prompt_parts.append("\nSHAP Values Available: Yes (feature importance for this specific transaction)")
+        
     
-    # Add detector signals if available
-    if detector_signals:
-        prompt_parts.append("\nDetector Signals:")
-        for key, value in detector_signals.items():
-            if key not in ["shap_values", "top_features"]:  # Avoid duplication
-                prompt_parts.append(f"  - {key}: {value}")
+    # # Add detector signals if available
+    # if detector_signals:
+    #     prompt_parts.append("\nDetector Signals:")
+    #     for key, value in detector_signals.items():
+    #         if key not in ["shap_values", "top_features"]:  # Avoid duplication
+    #             prompt_parts.append(f"  - {key}: {value}")
     
     prompt_parts.extend([
         "",
@@ -331,12 +321,20 @@ def explainability_node(state: Dict[str, Any]) -> Dict[str, Any]:
         "",
         f"User question: {user_question}",
         "",
+        "IMPORTANT CONTEXT ABOUT DATA:",
+        "- FraudScore: A probability from 0 (legitimate) to 1 (fraud)",
+        "- SHAP values: These are FEATURE IMPORTANCE scores (contributions to the fraud score), NOT the actual feature values",
+        "- SHAP values show HOW MUCH each feature contributed to the decision (positive = increases fraud risk, negative = decreases fraud risk)",
+        "- DO NOT confuse SHAP contribution values with the actual transaction amounts or feature values",
+        "- Example: If you see 'TransactionAmount(SHAP:0.523)', this means the amount CONTRIBUTED 0.523 to the fraud score, it does NOT mean the amount is $0.523",
+        "",
         "Instructions:",
-        "- Explain the fraud decision using the model score, top features, and SHAP values",
-        "- Be specific about which features contributed to the decision and how",
+        "- Explain the fraud decision using the model score and SHAP feature importance values",
+        "- Be specific about which features CONTRIBUTED MOST to the decision (highest absolute SHAP values)",
+        "- DO NOT state SHAP values as if they are the actual transaction amounts or feature values",
         "- Reference the audit trail to show the decision timeline",
         "- Use plain language that a non-technical user can understand",
-        "- If the LLM provided an explanation in the audit log, YOU MUST GIVE EXACTLY THAT SAME EXPLANATION again here",
+        "- If the LLM provided an explanation in the audit log, use that as reference but clarify SHAP vs actual values",
         "",
         "Return JSON with fields:",
         "- explanation (string): Concise explanation of the fraud decision",
@@ -483,16 +481,7 @@ def execute_node(state: Dict[str, Any]) -> Dict[str, Any]:
         state["needs_confirmation"] = True
         
         # Format details for user
-        details_text = f"""🚨 Transaction Details:
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Transaction ID: {txn_id}
-Decision ID: {decision_id}
-Account ID: {transaction.account_id}
-Amount: ${transaction.transaction_amount:.2f}
-Location: {transaction.location or 'N/A'}
-Channel: {transaction.channel or 'N/A'}
-Current Status: {current_status}
-
+        details_text = f"""
 This transaction is currently {current_status}. Do you want to proceed with unblocking it?
 Reply 'yes' or 'confirm' to approve this transaction."""
         

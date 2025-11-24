@@ -34,18 +34,18 @@ def assemble_context(txn_payload: dict) -> str:
     # Format top features for readability
     top_features_str = ""
     if top_features:
-        top_features_str = "\n".join([f"  - {feat[0]}: {feat[1]:.4f}" for feat in top_features[:5]])
+        top_features_str = "\n".join([f"  - {feat[0]}" for feat in top_features[:5]])
     else:
         top_features_str = "  No feature importance data available"
     
     # Format SHAP values for key features
-    shap_summary = ""
-    if shap_values:
-        shap_items = sorted(shap_values.items(), key=lambda x: abs(x[1]), reverse=True)[:5]
-        shap_summary = "\n".join([f"  - {key}: {value:.4f}" for key, value in shap_items])
-    else:
-        shap_summary = "  No SHAP values available"
-    
+    # shap_summary = ""
+    # if shap_values:
+    #     shap_items = sorted(shap_values.items(), key=lambda x: abs(x[1]), reverse=True)[:5]
+    #     shap_summary = "\n".join([f"  - {key}: {value:.4f}" for key, value in shap_items])
+    # else:
+    #     shap_summary = "  No SHAP values available"
+        
     # Build comprehensive prompt
     prompt = f"""You are an expert fraud detection analyst. Analyze the following transaction and determine the appropriate action.
 
@@ -71,7 +71,7 @@ FRAUD DETECTION MODEL OUTPUT:
 - Log Odds: {fraud_log_odds:.4f}
 
 TOP CONTRIBUTING FEATURES (SHAP):
-{shap_summary}
+{top_features_str}
 
 ANALYSIS REQUIREMENTS:
 1. Evaluate the fraud probability and contributing factors
